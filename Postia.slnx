@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Postia.Agents/Postia.Agents.csproj" />
+    <Project Path="src/Postia.Core/Postia.Core.csproj" />
+  </Folder>
+  <Folder Name="/src/Postia.Web/">
+    <Project Path="src/Postia.Web/Postia.Web.Client/Postia.Web.Client.csproj" />
+    <Project Path="src/Postia.Web/Postia.Web/Postia.Web.csproj" />
+  </Folder>
+</Solution>
