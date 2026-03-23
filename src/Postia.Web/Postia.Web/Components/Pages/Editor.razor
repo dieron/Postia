@@ -1,0 +1,192 @@
+@page "/p/{ShortId}"
+@using Postia.Core.Models
+@using Postia.Core.Services
+@using Postia.Agents.Services
+@using Microsoft.JSInterop
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject IPostSessionService PostService
+@inject IAgentOrchestrationService AgentService
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>@(_session?.Title ?? "Loading...")</PageTitle>
+
+@if (_session is null)
+{
+    <div class="editor-loading">Loading post...</div>
+}
+else
+{
+    <div class="editor-layout">
+        <div class="pane-left">
+            <PostEditor @ref="_postEditor" Content="@_session.MarkupContent" OnContentChanged="HandleContentChanged" />
+        </div>
+        <div class="pane-divider-v" />
+        <div class="pane-right">
+            <div class="pane-top-right">
+                <FeedbackPanel
+                    Items="@ActiveFeedback"
+                    IsLoading="@_agentsRunning"
+                    OnDismiss="HandleDismissFeedback"
+                    OnRequestFeedback="HandleRequestFeedback"
+                    OnApplyReplacement="HandleApplyReplacement" />
+            </div>
+            <div class="pane-divider-h" />
+            <div class="pane-bottom-right">
+                <MetaChatPanel
+                    Messages="@ActiveMetaMessages"
+                    OnAddMessage="HandleAddMetaMessage"
+                    OnDeleteMessage="HandleDeleteMetaMessage" />
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string ShortId { get; set; } = string.Empty;
+
+    private PostSession? _session;
+    private bool _agentsRunning;
+    private CancellationTokenSource? _agentCts;
+    private Timer? _saveDebounce;
+    private IJSObjectReference? _panelResizeModule;
+    private PostEditor? _postEditor;
+
+    private List<FeedbackItem> ActiveFeedback =>
+        _session?.FeedbackItems
+            .Where(f => f.Status == FeedbackStatus.Active)
+            .OrderByDescending(f => f.Importance)
+            .ThenByDescending(f => f.CreatedUtc)
+            .ToList() ?? [];
+
+    private List<MetaMessage> ActiveMetaMessages =>
+        _session?.MetaMessages
+            .Where(m => m.IsActive)
+            .OrderBy(m => m.CreatedUtc)
+            .ToList() ?? [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _session = await PostService.LoadAsync(ShortId);
+        if (_session is null)
+        {
+            _session = await PostService.CreateAsync("No Title", ShortId);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _session is not null)
+        {
+            _panelResizeModule = await JS.InvokeAsync<IJSObjectReference>("import", "/js/panel-resize.js");
+            await _panelResizeModule.InvokeVoidAsync("initPanelResize");
+        }
+    }
+
+    private void HandleContentChanged(string newContent)
+    {
+        if (_session is null) return;
+        _session.MarkupContent = newContent;
+        _session.LastUpdatedUtc = DateTime.UtcNow;
+        DebounceSave();
+    }
+
+    private void DebounceSave()
+    {
+        _saveDebounce?.Dispose();
+        _saveDebounce = new Timer(async _ =>
+        {
+            if (_session is not null)
+            {
+                await PostService.SaveAsync(_session);
+                await InvokeAsync(StateHasChanged);
+            }
+        }, null, TimeSpan.FromMilliseconds(1500), Timeout.InfiniteTimeSpan);
+    }
+
+    private void HandleRequestFeedback()
+    {
+        if (_session is null) return;
+
+        _agentCts?.Cancel();
+        _agentCts = new CancellationTokenSource();
+        var cts = _agentCts;
+
+        _agentsRunning = true;
+        StateHasChanged();
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var feedback = await AgentService.RequestFeedbackAsync(_session, cts.Token);
+                await InvokeAsync(() =>
+                {
+                    // Remove old active items — they were never explicitly dismissed
+                    // by the user, just replaced by a fresh batch. Only user-dismissed
+                    // and applied items stay in history to prevent re-suggestion.
+                    _session.FeedbackItems.RemoveAll(f => f.Status == FeedbackStatus.Active);
+                    _session.FeedbackItems.AddRange(feedback);
+                    StateHasChanged();
+                });
+                await PostService.SaveAsync(_session);
+            }
+            catch (OperationCanceledException) { }
+            finally
+            {
+                await InvokeAsync(() =>
+                {
+                    _agentsRunning = false;
+                    StateHasChanged();
+                });
+            }
+        });
+    }
+
+    private async Task HandleApplyReplacement(FeedbackItem item)
+    {
+        if (_postEditor is null || !item.HasReplacement) return;
+        var applied = await _postEditor.ApplyReplacementAsync(item.OriginalText!, item.ReplacementText!);
+        if (applied)
+        {
+            item.Status = FeedbackStatus.Applied;
+            if (_session is not null)
+                await PostService.SaveAsync(_session);
+        }
+    }
+
+    private async Task HandleDismissFeedback(Guid feedbackId)
+    {
+        if (_session is null) return;
+        var item = _session.FeedbackItems.FirstOrDefault(f => f.Id == feedbackId);
+        if (item is not null)
+        {
+            item.Status = FeedbackStatus.Dismissed;
+            await PostService.SaveAsync(_session);
+        }
+    }
+
+    private async Task HandleAddMetaMessage(string text)
+    {
+        if (_session is null || string.IsNullOrWhiteSpace(text)) return;
+        _session.MetaMessages.Add(new MetaMessage { Text = text.Trim() });
+        await PostService.SaveAsync(_session);
+    }
+
+    private async Task HandleDeleteMetaMessage(Guid messageId)
+    {
+        if (_session is null) return;
+        _session.MetaMessages.RemoveAll(m => m.Id == messageId);
+        await PostService.SaveAsync(_session);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _saveDebounce?.Dispose();
+        _agentCts?.Cancel();
+        _agentCts?.Dispose();
+        if (_panelResizeModule is not null)
+            await _panelResizeModule.DisposeAsync();
+    }
+}

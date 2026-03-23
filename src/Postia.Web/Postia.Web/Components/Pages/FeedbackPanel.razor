@@ -1,0 +1,127 @@
+@using Postia.Core.Models
+
+<div class="feedback-panel">
+    <div class="feedback-header">
+        <h3>Feedback</h3>
+        <button class="btn-refresh" @onclick="OnRequestFeedback" disabled="@IsLoading">
+            @if (IsLoading)
+            {
+                <span class="spinner"></span>
+                <span>Analyzing...</span>
+            }
+            else
+            {
+                <span>&#x1f50d; Get Feedback</span>
+            }
+        </button>
+    </div>
+
+    <div class="feedback-filters">
+        @foreach (var ft in Enum.GetValues<FeedbackType>())
+        {
+            <label class="filter-chip @(IsFilterActive(ft) ? "active" : "")" @onclick="() => ToggleFilter(ft)">
+                <span class="chip-dot @GetTypeClass(ft)"></span>
+                @ft
+            </label>
+        }
+    </div>
+
+    <div class="feedback-list">
+        @if (FilteredItems.Count == 0 && !IsLoading)
+        {
+            <div class="feedback-empty">
+                No feedback yet. Click "Get Feedback" to analyze your post.
+            </div>
+        }
+        @foreach (var item in FilteredItems)
+        {
+            <div class="feedback-card">
+                <div class="feedback-card-header" @onclick="() => ToggleExpand(item.Id)">
+                    <span class="feedback-badge @GetTypeClass(item.Type)">@item.Type</span>
+                    <span class="feedback-summary">@item.Summary</span>
+                    <span class="feedback-importance" title="Importance: @item.Importance.ToString("P0")">
+                        @GetImportanceIcon(item.Importance)
+                    </span>
+                    <button class="btn-dismiss" @onclick:stopPropagation="true" @onclick="() => Dismiss(item.Id)" title="Dismiss">&#x2715;</button>
+                </div>
+                @if (_expandedIds.Contains(item.Id))
+                {
+                    <div class="feedback-card-details">
+                        <p>@item.Details</p>
+                        @if (item.HasReplacement)
+                        {
+                            <div class="feedback-replacement">
+                                <div class="replacement-row">
+                                    <span class="replacement-label">Replace:</span>
+                                    <span class="replacement-original">@item.OriginalText</span>
+                                </div>
+                                <div class="replacement-row">
+                                    <span class="replacement-label">With:</span>
+                                    <span class="replacement-new">@item.ReplacementText</span>
+                                </div>
+                                <button class="btn-apply" @onclick:stopPropagation="true" @onclick="() => Apply(item)">&#x2713; Apply</button>
+                            </div>
+                        }
+                        <span class="feedback-source">@item.SourceAgent</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<FeedbackItem> Items { get; set; } = [];
+    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public EventCallback<Guid> OnDismiss { get; set; }
+    [Parameter] public EventCallback OnRequestFeedback { get; set; }
+    [Parameter] public EventCallback<FeedbackItem> OnApplyReplacement { get; set; }
+
+    private HashSet<FeedbackType> _activeFilters = new(Enum.GetValues<FeedbackType>());
+    private HashSet<Guid> _expandedIds = [];
+
+    private List<FeedbackItem> FilteredItems =>
+        Items.Where(i => _activeFilters.Contains(i.Type)).ToList();
+
+    private bool IsFilterActive(FeedbackType type) => _activeFilters.Contains(type);
+
+    private void ToggleFilter(FeedbackType type)
+    {
+        if (!_activeFilters.Remove(type))
+            _activeFilters.Add(type);
+    }
+
+    private void ToggleExpand(Guid id)
+    {
+        if (!_expandedIds.Remove(id))
+            _expandedIds.Add(id);
+    }
+
+    private async Task Dismiss(Guid id)
+    {
+        await OnDismiss.InvokeAsync(id);
+    }
+
+    private async Task Apply(FeedbackItem item)
+    {
+        await OnApplyReplacement.InvokeAsync(item);
+    }
+
+    private static string GetTypeClass(FeedbackType type) => type switch
+    {
+        FeedbackType.FactCheck => "type-factcheck",
+        FeedbackType.Style => "type-style",
+        FeedbackType.Structure => "type-structure",
+        FeedbackType.Terminology => "type-terminology",
+        FeedbackType.General => "type-general",
+        FeedbackType.Answer => "type-answer",
+        _ => ""
+    };
+
+    private static string GetImportanceIcon(double importance) => importance switch
+    {
+        >= 0.8 => "🔴",
+        >= 0.5 => "🟡",
+        _ => "🟢"
+    };
+}

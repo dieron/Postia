@@ -1,0 +1,67 @@
+@using Postia.Core.Models
+
+<div class="metachat-panel">
+    <div class="metachat-header">
+        <h3>Meta Instructions</h3>
+    </div>
+
+    <div class="metachat-messages">
+        @if (Messages.Count == 0)
+        {
+            <div class="metachat-empty">
+                Add instructions here to guide the AI feedback.
+                <br />
+                <em>e.g., "This post targets senior developers" or "Don't check facts about X"</em>
+            </div>
+        }
+        @foreach (var msg in Messages)
+        {
+            <div class="metachat-message">
+                <div class="metachat-message-text">@msg.Text</div>
+                <div class="metachat-message-footer">
+                    <span class="metachat-time">@msg.CreatedUtc.ToString("HH:mm")</span>
+                    <button class="btn-delete" @onclick="() => Delete(msg.Id)" title="Remove">&#x2715;</button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="metachat-input">
+        <input type="text"
+               @bind="_inputText"
+               @bind:event="oninput"
+               @onkeydown="HandleKeyDown"
+               placeholder="Add an instruction..."
+               class="metachat-textbox" />
+        <button class="btn-send" @onclick="Send" disabled="@string.IsNullOrWhiteSpace(_inputText)">Send</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<MetaMessage> Messages { get; set; } = [];
+    [Parameter] public EventCallback<string> OnAddMessage { get; set; }
+    [Parameter] public EventCallback<Guid> OnDeleteMessage { get; set; }
+
+    private string _inputText = string.Empty;
+
+    private async Task Send()
+    {
+        if (string.IsNullOrWhiteSpace(_inputText)) return;
+        var text = _inputText;
+        _inputText = string.Empty;
+        await OnAddMessage.InvokeAsync(text);
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Send();
+        }
+    }
+
+    private async Task Delete(Guid id)
+    {
+        await OnDeleteMessage.InvokeAsync(id);
+    }
+}
