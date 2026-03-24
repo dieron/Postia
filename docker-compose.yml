@@ -1,0 +1,26 @@
+services:
+  postia:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: postia:latest
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - postia-data:/data/posts
+    environment:
+      # LLM provider — set to "AzureOpenAI" to use Azure OpenAI instead
+      - LLM__Provider=${LLM__Provider:-OpenAI}
+      - LLM__ApiKey=${LLM__ApiKey:?LLM__ApiKey is required}
+      - LLM__Model=${LLM__Model:-gpt-4o}
+      # Required only when LLM__Provider=AzureOpenAI
+      - LLM__Endpoint=${LLM__Endpoint:-}
+      # Tavily search API key (used by the FactCheck agent)
+      - Tavily__ApiKey=${Tavily__ApiKey:-}
+      # ASP.NET Core runtime
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_HTTP_PORTS=8080
+
+volumes:
+  postia-data:
