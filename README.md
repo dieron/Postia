@@ -8,9 +8,10 @@ Postia is an interactive AI-powered writing assistant for blog posts. Write in M
 - **6 specialized AI agents**: FactCheck, Style, Structure, Terminology, General Suggestion, Answering
 - **Fan-out/fan-in orchestration**: All agents run concurrently for fast feedback
 - **Meta instructions**: Guide the AI by adding contextual instructions (e.g., "This targets senior developers")
-- **Answering agent**: Ask questions in the meta panel (ending with `?`) and get answers grounded in your post content
+- **Answering agent**: Write anything in the meta panel — ask questions, request verification, or issue tasks (e.g., "Check the address", "Find the correct date") and get a grounded response
 - **Apply replacements**: Agents suggest concrete text edits with Apply buttons to insert changes directly into the editor
-- **URL context fetching**: Add URLs in meta instructions — content is fetched and provided as context to all agents
+- **Writing mode on start screen**: Choose your writing mode when creating a post; the editor pre-selects the matching intent
+- **URL context fetching**: Add URLs in meta instructions — content is fetched (with body text fallback for JS-heavy pages) and provided as context to all agents
 - **Blockquote protection**: Agents are instructed never to modify quoted text
 - **Fact-checking with Tavily**: The FactCheck agent uses web search to verify claims
 - **Smart feedback lifecycle**: Dismissed and applied suggestions are permanently suppressed; replaced suggestions can re-appear when conditions change

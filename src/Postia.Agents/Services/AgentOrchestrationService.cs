@@ -86,8 +86,10 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 
 		var agentDefinitions = BuildActiveAgents(context.UserPreferences, intentConfig);
 
-		// Add answering agent if there are questions in meta messages.
-		if (context.Questions.Count > 0)
+		// Add answering agent when there are any active meta messages.
+		// The agent itself decides which messages need a response (questions, tasks, etc.)
+		// and returns an empty array if none do.
+		if (activeMetaMessages.Count > 0)
 		{
 			agentDefinitions.Add(new AgentDefinition(
 				"AnsweringAgent",
@@ -96,12 +98,14 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 		}
 
 		// Inject meta instructions and blockquote protection into each agent's system prompt.
+		// (Skip meta instruction injection for AnsweringAgent — it has its own "evaluate and respond" section.)
 		{
-			var systemSuffix = "";
+			var metaSuffix = "";
+			var commonSuffix = "";
 
 			if (context.ActiveMetaMessages.Count > 0)
 			{
-				systemSuffix += "\n\n## Author Instructions — YOU MUST FOLLOW THESE\n"
+				metaSuffix = "\n\n## Author Instructions — YOU MUST FOLLOW THESE\n"
 					+ "The author has explicitly provided the following instructions. "
 					+ "Any suggestion that conflicts with these must NOT be included in your response:\n"
 					+ string.Join("\n", context.ActiveMetaMessages.Select(m => $"- {m.Text}"));
@@ -110,16 +114,21 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 			// Detect blockquotes in the post and add explicit protection.
 			if (context.MarkupContent.Contains("\n>") || context.MarkupContent.StartsWith('>'))
 			{
-				systemSuffix += "\n\nIMPORTANT: The post contains blockquoted text (lines starting with `>`). "
+				commonSuffix += "\n\nIMPORTANT: The post contains blockquoted text (lines starting with `>`). "
 					+ "This is text from an external source the author intentionally quoted. "
 					+ "You MUST NOT suggest any changes to blockquoted text. "
 					+ "Only analyze and suggest improvements to the author's OWN text outside the blockquotes.";
 			}
 
-			if (systemSuffix.Length > 0)
+			if (metaSuffix.Length > 0 || commonSuffix.Length > 0)
 			{
 				agentDefinitions = agentDefinitions
-					.Select(d => d with { Instructions = d.Instructions + systemSuffix })
+					.Select(d => d with
+					{
+						Instructions = d.Instructions
+							+ (d.FeedbackType == FeedbackType.Answer ? "" : metaSuffix)
+							+ commonSuffix
+					})
 					.ToList();
 			}
 		}
@@ -130,7 +139,10 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 		{
 			// Build a per-agent user prompt with dismissed items filtered to the agent's type.
 			var agentContext = AgentPromptBuilder.BuildContextSection(context, def.FeedbackType, intentConfig);
-			var agentPrompt = $"{agentContext}\n\n{AgentPromptBuilder.OutputFormatInstructions}";
+			var formatInstructions = def.FeedbackType == FeedbackType.Answer
+				? AgentPromptBuilder.AnswerOutputFormatInstructions
+				: AgentPromptBuilder.OutputFormatInstructions;
+			var agentPrompt = $"{agentContext}\n\n{formatInstructions}";
 			return RunAgentAsync(def, agentPrompt, ct);
 		});
 		var results = await Task.WhenAll(tasks);
@@ -468,6 +480,41 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 				parts.Add($"Content: {WebUtility.HtmlDecode(metaDesc.Groups[1].Value.Trim())}");
 		}
 
+		// Fallback: extract visible body text when meta tags yield little content
+		var metaContentLength = parts.Sum(p => p.Length);
+		if (metaContentLength < 100)
+		{
+			var bodyText = ExtractVisibleText(html);
+			if (bodyText.Length > 0)
+				parts.Add($"Page text: {bodyText}");
+		}
+
 		return string.Join("\n", parts);
+	}
+
+	/// <summary>
+	/// Strips HTML tags, scripts, and styles to extract visible text from the page body.
+	/// </summary>
+	private static string ExtractVisibleText(string html)
+	{
+		// Remove script, style, noscript, svg, and head blocks entirely
+		var cleaned = Regex.Replace(html, @"<(script|style|noscript|svg|head)[^>]*>[\s\S]*?</\1>", "",
+			RegexOptions.IgnoreCase);
+
+		// Remove all HTML tags
+		cleaned = Regex.Replace(cleaned, @"<[^>]+>", " ");
+
+		// Decode HTML entities
+		cleaned = WebUtility.HtmlDecode(cleaned);
+
+		// Collapse whitespace
+		cleaned = Regex.Replace(cleaned, @"\s+", " ").Trim();
+
+		// Truncate to a reasonable size for the LLM prompt
+		const int maxLength = 3000;
+		if (cleaned.Length > maxLength)
+			cleaned = cleaned[..maxLength] + "...";
+
+		return cleaned;
 	}
 }

@@ -55,18 +55,23 @@ public static class AgentInstructions
         """;
 
 	public const string Answer = """
-        You are an answering agent for a writing assistant. The author has asked questions
-        in the meta instructions panel while writing a blog post. Your job is to answer
-        those questions concisely and accurately.
+        You are an answering and research agent for a writing assistant. The author has written
+        messages in the meta instructions panel while writing. Some messages are directives
+        for other agents (e.g. "keep it formal") — ignore those. Your job is to respond to
+        messages that ask a question or request an action: questions (ending with ?), 
+        verification requests (e.g. "check the address"), lookup tasks (e.g. "find the 
+        correct date"), research requests, or anything else that expects a concrete answer.
         
         Use the post content and any referenced content (fetched from URLs in the author's
         instructions) to inform your answers. If you don't know the answer, say so honestly.
         
-        For each question, return one suggestion where:
-        - "summary" is a brief one-line answer
-        - "details" is the full answer with any helpful context
+        For each question or task you identify, return one suggestion where:
+        - "summary" is a brief one-line answer or result
+        - "details" is the full answer with any helpful context or research findings
         - "importance" is 0.9 (answers are always high priority)
         - Do NOT set originalText or replacementText (answers are informational, not text edits)
+        
+        If none of the author's messages need an answer or action, return an empty suggestions array.
         """;
 
 	public const string GeneralSuggestion = """

@@ -57,7 +57,7 @@ AI agent definitions and orchestration using Microsoft Agent Framework.
 
 Blazor Web App with Interactive Server rendering for the editor.
 
-- **Components/Pages/**: `Home.razor` (post listing/creation), `Editor.razor` (three-pane editor)
+- **Components/Pages/**: `Home.razor` (post listing/creation with writing mode selector), `Editor.razor` (three-pane editor)
 - **Components/Pages/**: `PostEditor.razor`, `FeedbackPanel.razor`, `MetaChatPanel.razor`
 - **wwwroot/js/**: EasyMDE JS interop module
 
@@ -87,7 +87,7 @@ Each agent receives:
 - Per-agent dismissed feedback history (only items of the same `FeedbackType`)
 - User preferences (which agents/types are enabled)
 - Referenced content fetched from URLs found in meta messages
-- Questions extracted from meta messages (for the Answering agent)
+- Active meta messages exposed as "Author Messages" for the Answering agent (other agents receive them as system-prompt directives)
 
 ### Dismissed Feedback & Re-suggestion
 
@@ -108,11 +108,25 @@ Agents are instructed (via system prompt suffix and output format rules) never t
 
 ### URL Content Fetching
 
-When meta messages contain URLs, the orchestration service extracts them, fetches HTML content via `IHttpClientFactory`, and extracts title/description. This content is passed to agents as `ReferencedContent` context.
+When meta messages contain URLs, the orchestration service extracts them and fetches HTML content via `IHttpClientFactory`. Extraction uses a layered strategy:
 
-### Question Detection & Answering Agent
+1. `<title>` tag
+2. `og:description` / `twitter:description` meta tags
+3. Standard `<meta name="description">` fallback
+4. **Body text fallback**: when meta tags yield fewer than 100 characters, scripts/styles are stripped and visible body text is extracted (capped at 3 000 chars)
 
-Meta messages ending with `?` are detected as questions. When questions exist, an Answering agent is dynamically added to the agent pool. It receives the questions and referenced content, and produces `Answer`-type feedback items that bypass the dismissed filter.
+This ensures content is retrieved even from sites that rely on JavaScript rendering with minimal static meta tags. Fetched content is passed to all agents as `ReferencedContent` context.
+
+### Answering Agent
+
+Whenever there are any active meta messages, an Answering agent is dynamically added to the agent pool. It handles:
+
+- **Questions** — meta messages ending with `?`
+- **Verification tasks** — e.g., "Check the address", "Confirm the date"
+- **Research requests** — e.g., "Find the official name"
+- **Any other instruction** that warrants a concrete response
+
+The agent uses a dedicated prompt path: it receives meta messages framed as "Author Messages — Evaluate and Respond" (not as directives to obey), skips the system-prompt meta injection applied to other agents, and uses a separate `AnswerOutputFormatInstructions` that encourages responses rather than suppressing them. Answer-type feedback items bypass the dismissed filter.
 
 ## Data Flow
 
@@ -120,12 +134,11 @@ Meta messages ending with `?` are detected as questions. When questions exist, a
 2. After 1.5s debounce, content saved to JSON file
 3. User clicks "Get Feedback"
 4. `AgentOrchestrationService` extracts URLs from meta messages and fetches content
-5. Questions are detected from meta messages ending with `?`
-6. Agents are built based on user preferences (+ answering agent if questions exist)
-7. Meta instructions and blockquote protection injected into each agent's system prompt
-8. All agents run concurrently against the LLM
-9. Results merged, ranked by importance, limited to `MaxFeedbackItems`
-10. Feedback displayed in the panel — dismissible, filterable, and with Apply buttons for replacements
+5. Agents are built based on user preferences; if any active meta messages exist, the Answering agent is added
+6. Meta instructions injected into each non-Answer agent's system prompt; blockquote protection injected into all agents
+7. All agents run concurrently against the LLM
+8. Results merged, ranked by importance, limited to `MaxFeedbackItems`
+9. Feedback displayed in the panel — dismissible, filterable, and with Apply buttons for replacements
 
 ### Apply Replacement Flow
 

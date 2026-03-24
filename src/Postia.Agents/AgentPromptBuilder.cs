@@ -10,7 +10,7 @@ public static class AgentPromptBuilder
 	{
 		var sb = new StringBuilder();
 
-		if (context.ActiveMetaMessages.Count > 0)
+		if (context.ActiveMetaMessages.Count > 0 && agentType != FeedbackType.Answer)
 		{
 			sb.AppendLine("## User Instructions");
 			sb.AppendLine("The author has provided the following instructions that you MUST respect:");
@@ -33,12 +33,13 @@ public static class AgentPromptBuilder
 			}
 		}
 
-		if (context.Questions.Count > 0 && agentType == FeedbackType.Answer)
+		if (context.ActiveMetaMessages.Count > 0 && agentType == FeedbackType.Answer)
 		{
-			sb.AppendLine("## Questions from the Author — Answer each one");
-			foreach (var q in context.Questions)
+			sb.AppendLine("## Author Messages — Evaluate and Respond");
+			sb.AppendLine("The author wrote the following messages. For each one that asks a question, requests an action, or needs a concrete answer (e.g. \"check the address\", \"verify this date\", \"what's the correct name?\"), return a suggestion with your answer or findings. Ignore messages that are purely stylistic directives for other agents (e.g. \"keep it formal\", \"use shorter sentences\").");
+			foreach (var msg in context.ActiveMetaMessages)
 			{
-				sb.AppendLine($"- {q}");
+				sb.AppendLine($"- {msg.Text}");
 			}
 			sb.AppendLine();
 		}
@@ -97,5 +98,31 @@ public static class AgentPromptBuilder
         - Return an empty suggestions array if you have no feedback
         - Limit to at most 3 suggestions per response
         - NEVER include any suggestion that is the same as, or similar to, any entry in "Previously Generated Suggestions" — returning an empty array is always preferable to repeating a known suggestion
+        """;
+
+	public const string AnswerOutputFormatInstructions = """
+        Respond with a JSON object matching this schema exactly:
+        {
+          "suggestions": [
+            {
+              "summary": "Brief one-line answer or finding",
+              "details": "Full answer with context, evidence, or research findings",
+              "importance": 0.9,
+              "spanStartIndex": null,
+              "spanLength": null,
+              "originalText": null,
+              "replacementText": null
+            }
+          ]
+        }
+        
+        Rules:
+        - For each author message that asks a question or requests an action, return one entry in the suggestions array with your answer or findings
+        - "summary" is a concise one-line answer; "details" is the full explanation
+        - "importance" should be 0.9 for all answers
+        - Set originalText/replacementText to null (answers are informational, not text edits)
+        - Set spanStartIndex/spanLength to null
+        - You MUST respond to every actionable message. Even if you are uncertain, provide your best answer and note the uncertainty
+        - Only return an empty array if every single message is a pure stylistic directive (e.g. "keep it formal")
         """;
 }
