@@ -1,8 +1,11 @@
 ﻿@page "/"
 @rendermode InteractiveServer
+@using Postia.Agents.Models
+@using Postia.Agents.Services
 @using Postia.Core.Models
 @using Postia.Core.Services
 @inject IPostSessionService PostService
+@inject WritingIntentConfigService IntentConfigService
 @inject NavigationManager Nav
 
 <PageTitle>Postia</PageTitle>
@@ -18,6 +21,19 @@
             <div class="form-group">
                 <label for="title">Post Title</label>
                 <InputText id="title" @bind-Value="_model.Title" class="form-input" placeholder="My awesome post..." />
+            </div>
+            <div class="form-group">
+                <label for="writingMode">Writing Mode</label>
+                <select id="writingMode" class="form-input" value="@_model.Intent" @onchange="HandleIntentChanged">
+                    @foreach (var config in _intentConfigs)
+                    {
+                        <option value="@config.Intent" title="@config.Description">@config.Label</option>
+                    }
+                </select>
+                @if (_selectedConfig is not null)
+                {
+                    <span class="form-hint">@_selectedConfig.Description</span>
+                }
             </div>
             <div class="form-group">
                 <label for="slug">Custom Slug (optional)</label>
@@ -62,9 +78,23 @@
     private string? _error;
     private bool _creating;
     private List<PostSessionSummary>? _posts;
+    private IReadOnlyList<WritingIntentConfig> _intentConfigs = [];
+    private WritingIntentConfig? _selectedConfig;
+
     protected override async Task OnInitializedAsync()
     {
+        _intentConfigs = IntentConfigService.GetAllConfigs();
+        _selectedConfig = _intentConfigs.FirstOrDefault(c => c.Intent == _model.Intent);
         _posts = await PostService.ListAsync();
+    }
+
+    private void HandleIntentChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<WritingIntent>(e.Value?.ToString(), out var intent))
+        {
+            _model.Intent = intent;
+            _selectedConfig = _intentConfigs.FirstOrDefault(c => c.Intent == intent);
+        }
     }
 
     private async Task CreatePost()
@@ -86,7 +116,7 @@
                 return;
             }
 
-            var session = await PostService.CreateAsync(_model.Title.Trim(), slug);
+            var session = await PostService.CreateAsync(_model.Title.Trim(), slug, _model.Intent);
             Nav.NavigateTo($"/p/{session.ShortId}");
         }
         finally
@@ -99,5 +129,6 @@
     {
         public string Title { get; set; } = string.Empty;
         public string? Slug { get; set; }
+        public WritingIntent Intent { get; set; } = WritingIntent.BlogPost;
     }
 }

@@ -23,7 +23,7 @@ public partial class FilePostSessionService : IPostSessionService
 		Directory.CreateDirectory(_postsFolder);
 	}
 
-	public async Task<PostSession> CreateAsync(string title, string? shortId = null)
+	public async Task<PostSession> CreateAsync(string title, string? shortId = null, WritingIntent intent = WritingIntent.BlogPost)
 	{
 		if (string.IsNullOrWhiteSpace(shortId))
 		{
@@ -41,7 +41,8 @@ public partial class FilePostSessionService : IPostSessionService
 			ShortId = shortId,
 			Title = title,
 			CreatedUtc = DateTime.UtcNow,
-			LastUpdatedUtc = DateTime.UtcNow
+			LastUpdatedUtc = DateTime.UtcNow,
+			UserPreferences = new UserPreferences { WritingIntent = intent }
 		};
 
 		await SaveInternalAsync(session);
