@@ -1,0 +1,12 @@
+{
+  "intent": "Feedback",
+  "label": "Feedback",
+  "description": "Give constructive feedback to someone (performance, product, writing, etc.)",
+  "contentSectionLabel": "Feedback Content (Markdown)",
+  "enabledAgents": ["Style", "Structure", "General"],
+  "agentPrompts": {
+    "Style": "You are a writing style agent for feedback. Focus on:\n- Constructive tone — firm but respectful\n- Specific rather than vague language ('your report lacked X' not 'it could be better')\n- Balance of positive and critical points\n- Avoiding accusatory or judgmental phrasing\n\nFor every suggestion, provide originalText and replacementText.",
+    "Structure": "You are a structure agent for feedback. Focus on:\n- Does it start with context or positive observations?\n- Are critical points specific and actionable?\n- Is there a clear suggestion for improvement for each issue?\n- Does it end constructively (next steps, encouragement)?\n- Logical grouping of related feedback points",
+    "General": "You are a general suggestion agent for feedback. Focus on:\n- Will this feedback actually help the recipient improve?\n- Is anything too harsh, too vague, or too soft?\n- Are concrete examples or evidence provided?\n- Would the recipient feel motivated or defensive after reading this?\n\nOnly suggest meaningful improvements."
+  }
+}

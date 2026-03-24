@@ -168,9 +168,48 @@ html, body {
 }
 
 .editor-layout {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+}
+
+.editor-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.75rem;
+    background: #1a1a2e;
+    border-bottom: 1px solid #2a2a4a;
+    flex-shrink: 0;
+}
+
+.intent-label {
+    font-size: 0.8rem;
+    color: #8888aa;
+    white-space: nowrap;
+}
+
+.intent-select {
+    background: #16213e;
+    color: #e0e0e0;
+    border: 1px solid #2a2a4a;
+    border-radius: 4px;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+    min-width: 160px;
+}
+
+.intent-select:focus {
+    outline: none;
+    border-color: #e94560;
+}
+
+.editor-panes {
     display: grid;
     grid-template-columns: 1fr 6px 400px;
-    height: 100%;
+    flex: 1;
     overflow: hidden;
 }
 

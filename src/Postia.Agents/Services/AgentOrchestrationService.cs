@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Postia.Agents.Agents;
+using Postia.Agents.Models;
 using Postia.Agents.Tools;
 using Postia.Core.Models;
 using Postia.Core.Services;
@@ -15,6 +16,7 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 	private readonly IChatClient _chatClient;
 	private readonly ISearchService _searchService;
 	private readonly IHttpClientFactory _httpClientFactory;
+	private readonly WritingIntentConfigService _intentConfigService;
 	private readonly ILoggerFactory _loggerFactory;
 	private readonly ILogger<AgentOrchestrationService> _logger;
 
@@ -24,17 +26,21 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 		IChatClient chatClient,
 		ISearchService searchService,
 		IHttpClientFactory httpClientFactory,
+		WritingIntentConfigService intentConfigService,
 		ILoggerFactory loggerFactory)
 	{
 		_chatClient = chatClient;
 		_searchService = searchService;
 		_httpClientFactory = httpClientFactory;
+		_intentConfigService = intentConfigService;
 		_loggerFactory = loggerFactory;
 		_logger = loggerFactory.CreateLogger<AgentOrchestrationService>();
 	}
 
 	public async Task<List<FeedbackItem>> RequestFeedbackAsync(PostSession session, CancellationToken ct = default)
 	{
+		var intentConfig = _intentConfigService.GetConfig(session.UserPreferences.WritingIntent);
+
 		// Only items explicitly dismissed or applied by the user form the "do not repeat" list.
 		// Items that were merely replaced by a new batch are removed, not dismissed.
 		var allDismissed = session.FeedbackItems
@@ -75,10 +81,10 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 			Questions = questions
 		};
 
-		var contextSection = AgentPromptBuilder.BuildContextSection(context);
+		var contextSection = AgentPromptBuilder.BuildContextSection(context, intentConfig: intentConfig);
 		var baseUserPrompt = $"{contextSection}\n\n{AgentPromptBuilder.OutputFormatInstructions}";
 
-		var agentDefinitions = BuildActiveAgents(context.UserPreferences);
+		var agentDefinitions = BuildActiveAgents(context.UserPreferences, intentConfig);
 
 		// Add answering agent if there are questions in meta messages.
 		if (context.Questions.Count > 0)
@@ -123,7 +129,7 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 		var tasks = agentDefinitions.Select(def =>
 		{
 			// Build a per-agent user prompt with dismissed items filtered to the agent's type.
-			var agentContext = AgentPromptBuilder.BuildContextSection(context, def.FeedbackType);
+			var agentContext = AgentPromptBuilder.BuildContextSection(context, def.FeedbackType, intentConfig);
 			var agentPrompt = $"{agentContext}\n\n{AgentPromptBuilder.OutputFormatInstructions}";
 			return RunAgentAsync(def, agentPrompt, ct);
 		});
@@ -171,47 +177,60 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 			.ToList();
 	}
 
-	private List<AgentDefinition> BuildActiveAgents(UserPreferences prefs)
+	private List<AgentDefinition> BuildActiveAgents(UserPreferences prefs, WritingIntentConfig? intentConfig)
 	{
 		var agents = new List<AgentDefinition>();
 
-		if (prefs.EnableFactCheck && prefs.EnabledFeedbackTypes.Contains(FeedbackType.FactCheck))
+		// An agent runs if enabled in BOTH the user preferences AND the intent config (if present).
+		bool IsEnabled(FeedbackType type) =>
+			prefs.EnabledFeedbackTypes.Contains(type)
+			&& (intentConfig?.EnabledAgents.Contains(type) ?? true);
+
+		string GetPrompt(FeedbackType type, string fallback)
+		{
+			if (intentConfig?.AgentPrompts.TryGetValue(type.ToString(), out var prompt) == true
+				&& !string.IsNullOrWhiteSpace(prompt))
+				return prompt;
+			return fallback;
+		}
+
+		if (prefs.EnableFactCheck && IsEnabled(FeedbackType.FactCheck))
 		{
 			agents.Add(new AgentDefinition(
 				"FactCheckAgent",
-				AgentInstructions.FactCheck,
+				GetPrompt(FeedbackType.FactCheck, AgentInstructions.FactCheck),
 				FeedbackType.FactCheck));
 		}
 
-		if (prefs.EnableStyleSuggestions && prefs.EnabledFeedbackTypes.Contains(FeedbackType.Style))
+		if (prefs.EnableStyleSuggestions && IsEnabled(FeedbackType.Style))
 		{
 			agents.Add(new AgentDefinition(
 				"StyleAgent",
-				AgentInstructions.Style,
+				GetPrompt(FeedbackType.Style, AgentInstructions.Style),
 				FeedbackType.Style));
 		}
 
-		if (prefs.EnabledFeedbackTypes.Contains(FeedbackType.Structure))
+		if (IsEnabled(FeedbackType.Structure))
 		{
 			agents.Add(new AgentDefinition(
 				"StructureAgent",
-				AgentInstructions.Structure,
+				GetPrompt(FeedbackType.Structure, AgentInstructions.Structure),
 				FeedbackType.Structure));
 		}
 
-		if (prefs.EnabledFeedbackTypes.Contains(FeedbackType.Terminology))
+		if (IsEnabled(FeedbackType.Terminology))
 		{
 			agents.Add(new AgentDefinition(
 				"TerminologyAgent",
-				AgentInstructions.Terminology,
+				GetPrompt(FeedbackType.Terminology, AgentInstructions.Terminology),
 				FeedbackType.Terminology));
 		}
 
-		if (prefs.EnabledFeedbackTypes.Contains(FeedbackType.General))
+		if (IsEnabled(FeedbackType.General))
 		{
 			agents.Add(new AgentDefinition(
 				"GeneralSuggestionAgent",
-				AgentInstructions.GeneralSuggestion,
+				GetPrompt(FeedbackType.General, AgentInstructions.GeneralSuggestion),
 				FeedbackType.General));
 		}
 

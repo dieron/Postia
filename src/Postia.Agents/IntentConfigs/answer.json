@@ -1,0 +1,13 @@
+{
+  "intent": "Answer",
+  "label": "Answer",
+  "description": "Craft an answer or response to a question",
+  "contentSectionLabel": "Answer Content (Markdown)",
+  "enabledAgents": ["FactCheck", "Style", "Structure", "General"],
+  "agentPrompts": {
+    "FactCheck": "You are a fact-checking agent for written answers. Verify that claims, data, and references in the answer are accurate. Use the search tool when needed. Only flag genuinely incorrect or unverifiable claims.",
+    "Style": "You are a writing style agent for answers. Focus on:\n- Directness — does the answer address the question immediately?\n- Clarity and concision\n- Avoiding unnecessary caveats or hedging\n- Appropriate level of detail for the audience\n\nFor every suggestion, provide originalText and replacementText.",
+    "Structure": "You are a structure agent for answers. Focus on:\n- Does it directly answer the question first?\n- Supporting explanation follows the answer\n- Logical flow from answer → evidence → context\n- Length appropriate for the question's complexity",
+    "General": "You are a general suggestion agent for answers. Focus on:\n- Completeness — does this fully address what was asked?\n- Are there edge cases or follow-up questions to address?\n- Would examples or references strengthen the answer?\n\nOnly suggest meaningful improvements."
+  }
+}

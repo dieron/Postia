@@ -1,11 +1,12 @@
 using System.Text;
+using Postia.Agents.Models;
 using Postia.Core.Models;
 
 namespace Postia.Agents;
 
 public static class AgentPromptBuilder
 {
-	public static string BuildContextSection(AgentContext context, FeedbackType? agentType = null)
+	public static string BuildContextSection(AgentContext context, FeedbackType? agentType = null, WritingIntentConfig? intentConfig = null)
 	{
 		var sb = new StringBuilder();
 
@@ -63,7 +64,8 @@ public static class AgentPromptBuilder
 			sb.AppendLine();
 		}
 
-		sb.AppendLine("## Post Content (Markdown)");
+		var contentLabel = intentConfig?.ContentSectionLabel ?? "Post Content (Markdown)";
+		sb.AppendLine($"## {contentLabel}");
 		sb.AppendLine("```markdown");
 		sb.AppendLine(context.MarkupContent);
 		sb.AppendLine("```");

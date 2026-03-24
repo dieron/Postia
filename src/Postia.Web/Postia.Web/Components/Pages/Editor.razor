@@ -2,11 +2,13 @@
 @using Postia.Core.Models
 @using Postia.Core.Services
 @using Postia.Agents.Services
+@using Postia.Agents.Models
 @using Microsoft.JSInterop
 @rendermode InteractiveServer
 @implements IAsyncDisposable
 @inject IPostSessionService PostService
 @inject IAgentOrchestrationService AgentService
+@inject WritingIntentConfigService IntentConfigService
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
@@ -19,6 +21,16 @@
 else
 {
     <div class="editor-layout">
+        <div class="editor-toolbar">
+            <label class="intent-label" for="intentSelect">Writing mode:</label>
+            <select id="intentSelect" class="intent-select" value="@_session.UserPreferences.WritingIntent" @onchange="HandleIntentChanged">
+                @foreach (var config in _intentConfigs)
+                {
+                    <option value="@config.Intent" title="@config.Description">@config.Label</option>
+                }
+            </select>
+        </div>
+        <div class="editor-panes">
         <div class="pane-left">
             <PostEditor @ref="_postEditor" Content="@_session.MarkupContent" OnContentChanged="HandleContentChanged" />
         </div>
@@ -40,6 +52,7 @@ else
                     OnDeleteMessage="HandleDeleteMetaMessage" />
             </div>
         </div>
+        </div>
     </div>
 }
 
@@ -52,6 +65,7 @@ else
     private Timer? _saveDebounce;
     private IJSObjectReference? _panelResizeModule;
     private PostEditor? _postEditor;
+    private IReadOnlyList<WritingIntentConfig> _intentConfigs = [];
 
     private List<FeedbackItem> ActiveFeedback =>
         _session?.FeedbackItems
@@ -68,6 +82,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        _intentConfigs = IntentConfigService.GetAllConfigs();
         _session = await PostService.LoadAsync(ShortId);
         if (_session is null)
         {
@@ -90,6 +105,16 @@ else
         _session.MarkupContent = newContent;
         _session.LastUpdatedUtc = DateTime.UtcNow;
         DebounceSave();
+    }
+
+    private async Task HandleIntentChanged(ChangeEventArgs e)
+    {
+        if (_session is null || e.Value is not string val) return;
+        if (Enum.TryParse<WritingIntent>(val, out var intent))
+        {
+            _session.UserPreferences.WritingIntent = intent;
+            await PostService.SaveAsync(_session);
+        }
     }
 
     private void DebounceSave()

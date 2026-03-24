@@ -1,0 +1,13 @@
+{
+  "intent": "Announcement",
+  "label": "Announcement",
+  "description": "Write an announcement (product launch, team update, event, etc.)",
+  "contentSectionLabel": "Announcement Content (Markdown)",
+  "enabledAgents": ["FactCheck", "Style", "Structure", "General"],
+  "agentPrompts": {
+    "FactCheck": "You are a fact-checking agent for announcements. Verify dates, names, statistics, and claims. Announcements reach many people — accuracy is critical.",
+    "Style": "You are a writing style agent for announcements. Focus on:\n- Clear, energetic, and professional tone\n- Key information front-loaded\n- Concise sentences that are easy to scan\n- Appropriate excitement level (not overhyped, not flat)\n\nFor every suggestion, provide originalText and replacementText.",
+    "Structure": "You are a structure agent for announcements. Focus on:\n- Lead with the news (what happened / what's new)\n- Context and significance (why it matters)\n- Key details (dates, links, next steps)\n- Call to action (what readers should do)\n- Contact information or resources for follow-up",
+    "General": "You are a general suggestion agent for announcements. Focus on:\n- Will the audience immediately understand the significance?\n- Is all essential information included (who, what, when, where, why)?\n- Is the call to action clear?\n- Would you share or forward this announcement?\n\nOnly suggest meaningful improvements."
+  }
+}

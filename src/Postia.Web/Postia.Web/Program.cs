@@ -45,6 +45,9 @@ else
 }
 
 // Agent orchestration
+var intentConfigDir = Path.Combine(AppContext.BaseDirectory, "IntentConfigs");
+builder.Services.AddSingleton(sp =>
+	new WritingIntentConfigService(intentConfigDir, sp.GetRequiredService<ILoggerFactory>().CreateLogger<WritingIntentConfigService>()));
 builder.Services.AddSingleton<IAgentOrchestrationService, AgentOrchestrationService>();
 
 var app = builder.Build();

@@ -2,6 +2,7 @@ namespace Postia.Core.Models;
 
 public class UserPreferences
 {
+	public WritingIntent WritingIntent { get; set; } = WritingIntent.BlogPost;
 	public int MaxFeedbackItems { get; set; } = 5;
 	public bool EnableFactCheck { get; set; } = true;
 	public bool EnableStyleSuggestions { get; set; } = true;
