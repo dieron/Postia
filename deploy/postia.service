@@ -1,0 +1,23 @@
+[Unit]
+Description=Postia Web App
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=postia
+Group=postia
+WorkingDirectory=/opt/postia
+EnvironmentFile=/etc/postia/postia.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://0.0.0.0:8321
+Environment=Postia__PostsFolder=/var/lib/postia/posts
+Environment=Postia__KeysFolder=/var/lib/postia/keys
+ExecStart=/usr/bin/dotnet /opt/postia/Postia.Web.dll
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
