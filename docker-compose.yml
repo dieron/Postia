@@ -5,10 +5,13 @@ services:
       dockerfile: Dockerfile
     image: postia:latest
     restart: unless-stopped
+    env_file:
+      - .env
     ports:
       - "${PORT:-8080}:8080"
     volumes:
       - postia-data:/data/posts
+      - postia-keys:/data/keys
     environment:
       # LLM provider — set to "AzureOpenAI" to use Azure OpenAI instead
       - LLM__Provider=${LLM__Provider:-OpenAI}
@@ -24,3 +27,4 @@ services:
 
 volumes:
   postia-data:
+  postia-keys:

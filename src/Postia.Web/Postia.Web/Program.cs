@@ -1,6 +1,9 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.AI;
 using OpenAI;
 using Postia.Agents.Services;
+using Postia.Core.Models;
 using Postia.Core.Services;
 using Postia.Web.Components;
 
@@ -10,6 +13,19 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
 	.AddInteractiveServerComponents()
 	.AddInteractiveWebAssemblyComponents();
+
+// Antiforgery — must work over plain HTTP (no HTTPS in Docker/LAN deployments).
+builder.Services.AddAntiforgery(options =>
+{
+	options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+	options.Cookie.SameSite = SameSiteMode.Lax;
+});
+
+// Data Protection — persist keys so antiforgery tokens survive container restarts.
+var keysFolder = builder.Configuration.GetValue<string>("Postia:KeysFolder") ?? "App_Data/Keys";
+builder.Services.AddDataProtection()
+	.PersistKeysToFileSystem(new DirectoryInfo(keysFolder))
+	.SetApplicationName("postia");
 
 // Post persistence
 var postsFolder = builder.Configuration.GetValue<string>("Postia:PostsFolder") ?? "App_Data/Posts";
@@ -51,6 +67,15 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddSingleton<IAgentOrchestrationService, AgentOrchestrationService>();
 
 var app = builder.Build();
+
+// Support reverse proxies and Docker/NAT port mapping (e.g. Synology).
+var forwardedOptions = new ForwardedHeadersOptions
+{
+	ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+forwardedOptions.KnownIPNetworks.Clear();
+forwardedOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedOptions);
 
 if (app.Environment.IsDevelopment())
 {

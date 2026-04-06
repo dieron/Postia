@@ -15,20 +15,20 @@ RUN dotnet restore src/Postia.Web/Postia.Web/Postia.Web.csproj
 COPY . .
 RUN dotnet publish src/Postia.Web/Postia.Web/Postia.Web.csproj \
     -c Release \
-    -o /app/publish \
-    --no-restore
+    -o /app/publish
 
 # Runtime stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
-# Create the posts data directory
-RUN mkdir -p /data/posts
+# Create data directories
+RUN mkdir -p /data/posts /data/keys
 
 COPY --from=build /app/publish .
 
-# Posts are stored in /data/posts (mount a volume here)
+# Posts are stored in /data/posts, Data Protection keys in /data/keys
 ENV Postia__PostsFolder=/data/posts
+ENV Postia__KeysFolder=/data/keys
 
 # Expose HTTP port
 EXPOSE 8080

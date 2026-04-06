@@ -84,8 +84,56 @@ All settings are in `appsettings.json`:
 | `LLM:Model`          | `gpt-4o-mini`    | Model/deployment name                      |
 | `LLM:Endpoint`       |                  | Azure OpenAI endpoint (required for Azure) |
 | `Tavily:ApiKey`      |                  | Tavily search API key                      |
-| `Postia:PostsFolder` | `App_Data/Posts` | Where posts are stored                     |
+| `Postia:PostsFolder` | `App_Data/Posts` | Where post JSON files are stored           |
+| `Postia:KeysFolder`  | `App_Data/Keys`  | Where Data Protection keys are stored      |
 | `Auth:Enabled`       | `false`          | Enable Google auth (stubbed)               |
+
+## Docker Deployment
+
+### Quick start (Docker Compose)
+
+1. Copy `.env.example` to `.env` and fill in your API keys:
+
+   ```bash
+   cp .env.example .env
+   # edit .env — set LLM__ApiKey and Tavily__ApiKey
+   ```
+
+2. Build and start:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. Open `http://localhost:8321` (or whatever `PORT` you set in `.env`).
+
+Posts are stored in a named Docker volume (`postia-data`). Data Protection keys are persisted in a separate volume (`postia-keys`) so antiforgery tokens survive container restarts.
+
+### Synology NAS (Container Manager)
+
+Build the image locally, push or export it, then import through Container Manager. Use the same environment variables as in `.env.example`. Mount two volumes: one for `/data/posts` and one for `/data/keys`.
+
+### Systemd service (bare-metal / VPS)
+
+See `deploy/postia.service` and `deploy/postia.env.example` for a ready-to-use systemd unit. Basic setup:
+
+```bash
+# Publish the app
+dotnet publish src/Postia.Web/Postia.Web -c Release -o /opt/postia
+
+# Create service user and directories
+useradd -r -s /bin/false postia
+mkdir -p /var/lib/postia/posts /var/lib/postia/keys
+chown -R postia:postia /var/lib/postia /opt/postia
+
+# Install config
+cp deploy/postia.env.example /etc/postia/postia.env
+# edit /etc/postia/postia.env
+
+# Install and enable the service
+cp deploy/postia.service /etc/systemd/system/postia.service
+systemctl daemon-reload && systemctl enable --now postia
+```
 
 ## Technology Stack
 

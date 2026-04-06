@@ -150,3 +150,39 @@ The agent uses a dedicated prompt path: it receives meta messages framed as "Aut
 ### Auto-Create Posts
 
 Navigating to `/p/{new-slug}` automatically creates a blank post if one doesn't exist, enabling quick post creation from the URL bar.
+
+## Deployment
+
+### Docker
+
+The multi-stage `Dockerfile` builds in the SDK image and copies only the publish output into the slim `aspnet:10.0` runtime image.
+
+**Critical:** `dotnet publish` must **not** use `--no-restore` even when a preceding `dotnet restore` layer exists. `Microsoft.AspNetCore.App.Internal.Assets` is a framework pack resolved by `ProcessFrameworkReferences` during the build phase — not a regular NuGet package. `--no-restore` skips this phase, so the pack is never downloaded and `blazor.web.js` is never staged into the publish output. Without `blazor.web.js` the Blazor circuit never attaches, causing interactive forms to fall back to plain HTML `POST` which hits antiforgery middleware and returns 400.
+
+Two Docker volumes are required:
+
+| Volume        | Mount path    | Purpose                                                            |
+| ------------- | ------------- | ------------------------------------------------------------------ |
+| `postia-data` | `/data/posts` | Post JSON files                                                    |
+| `postia-keys` | `/data/keys`  | ASP.NET Data Protection keys (antiforgery tokens survive restarts) |
+
+Environment variables (`docker-compose.yml` reads them from `.env`):
+
+| Variable         | Purpose                                     |
+| ---------------- | ------------------------------------------- |
+| `LLM__ApiKey`    | OpenAI / Azure OpenAI key                   |
+| `LLM__Provider`  | `OpenAI` (default) or `AzureOpenAI`         |
+| `LLM__Model`     | Model name / deployment name                |
+| `LLM__Endpoint`  | Azure OpenAI endpoint                       |
+| `Tavily__ApiKey` | Tavily search key                           |
+| `PORT`           | Host port to forward to container port 8080 |
+
+### Reverse proxy / Synology
+
+The app calls `UseForwardedHeaders` with all known-network restrictions cleared, so it correctly reads `X-Forwarded-For` / `X-Forwarded-Proto` from any upstream proxy without IP allow-listing.
+
+Antiforgery cookies are configured with `SecurePolicy = SameAsRequest` and `SameSite = Lax` so they work over plain HTTP in LAN environments where HTTPS termination happens at the proxy.
+
+### Systemd (bare-metal)
+
+See `deploy/postia.service` for a hardened systemd unit (no new privileges, private tmp). Configuration is read from an `EnvironmentFile` at `/etc/postia/postia.env`.
