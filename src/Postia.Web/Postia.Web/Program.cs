@@ -1,3 +1,8 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.Google;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.AI;
@@ -26,6 +31,52 @@ var keysFolder = builder.Configuration.GetValue<string>("Postia:KeysFolder") ?? 
 builder.Services.AddDataProtection()
 	.PersistKeysToFileSystem(new DirectoryInfo(keysFolder))
 	.SetApplicationName("postia");
+
+// Authentication
+var authEnabled = builder.Configuration.GetValue<bool>("Auth:Enabled");
+var allowedEmails = builder.Configuration.GetSection("Auth:AllowedEmails").Get<string[]>() ?? [];
+
+if (authEnabled)
+{
+	builder.Services
+		.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+		.AddCookie(options =>
+		{
+			options.Cookie.Name = "postia.auth";
+			options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+			options.Cookie.SameSite = SameSiteMode.Lax;
+			options.Events.OnRedirectToLogin = ctx =>
+			{
+				var returnUrl = Uri.EscapeDataString(ctx.Properties.RedirectUri ?? "/");
+				ctx.Response.Redirect($"/auth/google?returnUrl={returnUrl}");
+				return Task.CompletedTask;
+			};
+		})
+		.AddGoogle(options =>
+		{
+			options.ClientId = builder.Configuration["Auth:Google:ClientId"]
+				?? throw new InvalidOperationException("Auth:Google:ClientId is required when Auth:Enabled is true.");
+			options.ClientSecret = builder.Configuration["Auth:Google:ClientSecret"]
+				?? throw new InvalidOperationException("Auth:Google:ClientSecret is required when Auth:Enabled is true.");
+			options.Events.OnTicketReceived = ctx =>
+			{
+				var email = ctx.Principal?.FindFirstValue(ClaimTypes.Email) ?? "";
+				if (!allowedEmails.Contains(email, StringComparer.OrdinalIgnoreCase))
+					ctx.Fail("Email not in allowlist.");
+				return Task.CompletedTask;
+			};
+			options.Events.OnRemoteFailure = ctx =>
+			{
+				ctx.Response.Redirect("/access-denied");
+				ctx.HandleResponse();
+				return Task.CompletedTask;
+			};
+		});
+
+}
+
+builder.Services.AddAuthorization();
+builder.Services.AddCascadingAuthenticationState();
 
 // Post persistence
 var postsFolder = builder.Configuration.GetValue<string>("Postia:PostsFolder") ?? "App_Data/Posts";
@@ -86,6 +137,27 @@ else
 	app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+
+if (authEnabled)
+{
+	app.UseAuthentication();
+	app.UseAuthorization();
+
+	// Trigger Google OAuth challenge
+	app.MapGet("/auth/google", async (HttpContext ctx, string? returnUrl) =>
+	{
+		var props = new AuthenticationProperties { RedirectUri = returnUrl ?? "/" };
+		await ctx.ChallengeAsync(GoogleDefaults.AuthenticationScheme, props);
+	}).AllowAnonymous();
+
+	// Sign out
+	app.MapPost("/auth/logout", async (HttpContext ctx) =>
+	{
+		await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+		return Results.Redirect("/");
+	});
+}
+
 app.UseAntiforgery();
 
 app.MapStaticAssets();

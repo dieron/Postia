@@ -4,6 +4,17 @@
     <header class="postia-header">
         <a href="/" class="postia-brand">Postia</a>
         <span class="postia-tagline">AI-Assisted Post Writer</span>
+        <AuthorizeView>
+            <Authorized>
+                <div class="postia-user-area">
+                    <span class="postia-username">@context.User.Identity?.Name</span>
+                    <form action="/auth/logout" method="post" class="postia-logout-form">
+                        <AntiforgeryToken />
+                        <button type="submit" class="postia-logout-btn">Sign out</button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
     </header>
 
     <div class="postia-body">

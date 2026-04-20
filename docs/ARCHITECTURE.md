@@ -168,14 +168,18 @@ Two Docker volumes are required:
 
 Environment variables (`docker-compose.yml` reads them from `.env`):
 
-| Variable         | Purpose                                     |
-| ---------------- | ------------------------------------------- |
-| `LLM__ApiKey`    | OpenAI / Azure OpenAI key                   |
-| `LLM__Provider`  | `OpenAI` (default) or `AzureOpenAI`         |
-| `LLM__Model`     | Model name / deployment name                |
-| `LLM__Endpoint`  | Azure OpenAI endpoint                       |
-| `Tavily__ApiKey` | Tavily search key                           |
-| `PORT`           | Host port to forward to container port 8080 |
+| Variable              | Purpose                                     |
+| --------------------- | ------------------------------------------- |
+| `LLM__ApiKey`         | OpenAI / Azure OpenAI key                   |
+| `LLM__Provider`       | `OpenAI` (default) or `AzureOpenAI`         |
+| `LLM__Model`          | Model name / deployment name                |
+| `LLM__Endpoint`       | Azure OpenAI endpoint                       |
+| `Tavily__ApiKey`      | Tavily search key                           |
+| `PORT`                | Host port to forward to container port 8080 |
+| `Auth__Enabled`       | `true` to enable Google OAuth gate          |
+| `Auth__Google__ClientId` | Google OAuth client ID                   |
+| `Auth__Google__ClientSecret` | Google OAuth client secret           |
+| `Auth__AllowedEmails__0` | First allowed email (repeat for more)    |
 
 ### Reverse proxy / Synology
 
@@ -186,3 +190,39 @@ Antiforgery cookies are configured with `SecurePolicy = SameAsRequest` and `Same
 ### Systemd (bare-metal)
 
 See `deploy/postia.service` for a hardened systemd unit (no new privileges, private tmp). Configuration is read from an `EnvironmentFile` at `/etc/postia/postia.env`.
+
+## Access Control
+
+Google OAuth access control is an optional gate that restricts the entire application to a configurable allowlist of Google email addresses.
+
+### How it works
+
+- Controlled by `Auth:Enabled` (`false` by default — no auth required).
+- When enabled, all Blazor pages carrying `[Authorize]` challenge unauthenticated visitors.
+- The cookie authentication handler's `OnRedirectToLogin` override sends them straight to `/auth/google` (bypassing the default `/Account/Login` path that would 404).
+- After Google completes the OAuth flow, `OnTicketReceived` checks the returned email against `Auth:AllowedEmails`. Non-listed accounts call `ctx.Fail()`, which triggers `OnRemoteFailure` → redirect to `/access-denied`.
+- Authenticated, allowed users get a persistent auth cookie (`postia.auth`) and the header shows their name and a sign-out button.
+
+### Key endpoints
+
+| Endpoint | Method | Description |
+| --- | --- | --- |
+| `/auth/google?returnUrl=…` | GET | Initiates Google OAuth challenge |
+| `/signin-google` | GET | Google OAuth callback (handled automatically) |
+| `/auth/logout` | POST | Signs out and redirects to `/` |
+| `/access-denied` | GET | Shown when email is not in allowlist |
+
+### Configuration
+
+```json
+"Auth": {
+  "Enabled": true,
+  "AllowedEmails": ["alice@gmail.com", "bob@example.com"],
+  "Google": {
+    "ClientId": "…",
+    "ClientSecret": "…"
+  }
+}
+```
+
+For Docker/systemd deployments use the double-underscore env var form: `Auth__Enabled`, `Auth__AllowedEmails__0`, `Auth__Google__ClientId`, `Auth__Google__ClientSecret`.

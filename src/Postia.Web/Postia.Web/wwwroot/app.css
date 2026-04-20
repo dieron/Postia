@@ -802,4 +802,106 @@ html, body {
 
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
+}}
+
+/* ===== Login Page ===== */
+.login-page {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    background: #0f0f23;
+}
+
+.login-card {
+    background: #1a1a2e;
+    border: 1px solid #2a2a4a;
+    border-radius: 12px;
+    padding: 2.5rem 3rem;
+    text-align: center;
+    min-width: 320px;
+}
+
+.login-title {
+    font-size: 2rem;
+    color: #e94560;
+    margin: 0 0 0.5rem;
+}
+
+.login-subtitle {
+    color: #8892b0;
+    margin: 0 0 2rem;
+    font-size: 0.95rem;
+}
+
+.login-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    background: #fff;
+    color: #3c3c3c;
+    border: none;
+    border-radius: 6px;
+    padding: 0.65rem 1.4rem;
+    font-size: 0.95rem;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+    transition: box-shadow 0.15s;
+}
+
+.login-btn:hover {
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    text-decoration: none;
+    color: #3c3c3c;
+}
+
+.login-btn--secondary {
+    background: transparent;
+    color: #8892b0;
+    border: 1px solid #2a2a4a;
+}
+
+.login-btn--secondary:hover {
+    color: #cdd6f4;
+    border-color: #cdd6f4;
+}
+
+.login-google-icon {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
+/* ===== Header user area ===== */
+.postia-user-area {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-left: auto;
+}
+
+.postia-username {
+    font-size: 0.85rem;
+    color: #8892b0;
+}
+
+.postia-logout-form {
+    margin: 0;
+}
+
+.postia-logout-btn {
+    background: transparent;
+    border: 1px solid #2a2a4a;
+    color: #8892b0;
+    border-radius: 4px;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+}
+
+.postia-logout-btn:hover {
+    border-color: #e94560;
+    color: #e94560;
 }

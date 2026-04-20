@@ -17,6 +17,7 @@ Postia is an interactive AI-powered writing assistant for blog posts. Write in M
 - **Smart feedback lifecycle**: Dismissed and applied suggestions are permanently suppressed; replaced suggestions can re-appear when conditions change
 - **Auto-create posts**: Navigate to `/p/any-slug` to create a new post directly from the URL bar
 - **File-based persistence**: Posts saved as JSON files, no database required
+- **Google OAuth access control**: Restrict access to a configurable allowlist of Google accounts
 - **Dark theme UI**: Modern dark interface optimized for writing
 
 ## Architecture
@@ -65,13 +66,24 @@ Postia.slnx
    dotnet user-secrets set "LLM:Model" "your-deployment-name"
    ```
 
-4. Run the application:
+4. (Optional) Enable Google OAuth access control:
+
+   Create an OAuth 2.0 Client ID at [console.cloud.google.com](https://console.cloud.google.com) → APIs & Services → Credentials. Set the authorized redirect URI to `http://localhost:PORT/signin-google`.
+
+   ```bash
+   dotnet user-secrets set "Auth:Enabled" "true"
+   dotnet user-secrets set "Auth:Google:ClientId" "your-client-id"
+   dotnet user-secrets set "Auth:Google:ClientSecret" "your-client-secret"
+   dotnet user-secrets set "Auth:AllowedEmails:0" "you@gmail.com"
+   ```
+
+5. Run the application:
 
    ```bash
    dotnet run --project src/Postia.Web/Postia.Web
    ```
 
-5. Open `https://localhost:5001` in your browser.
+6. Open `https://localhost:5001` in your browser.
 
 ## Configuration
 
@@ -86,7 +98,10 @@ All settings are in `appsettings.json`:
 | `Tavily:ApiKey`      |                  | Tavily search API key                      |
 | `Postia:PostsFolder` | `App_Data/Posts` | Where post JSON files are stored           |
 | `Postia:KeysFolder`  | `App_Data/Keys`  | Where Data Protection keys are stored      |
-| `Auth:Enabled`       | `false`          | Enable Google auth (stubbed)               |
+| `Auth:Enabled`       | `false`          | Set to `true` to enable Google OAuth       |
+| `Auth:AllowedEmails` | `[]`             | Array of Google email addresses allowed in |
+| `Auth:Google:ClientId` |               | Google OAuth client ID                     |
+| `Auth:Google:ClientSecret` |           | Google OAuth client secret                 |
 
 ## Docker Deployment
 
