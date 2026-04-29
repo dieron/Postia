@@ -68,13 +68,15 @@ Postia.slnx
 
 4. (Optional) Enable Google OAuth access control:
 
-   Create an OAuth 2.0 Client ID at [console.cloud.google.com](https://console.cloud.google.com) → APIs & Services → Credentials. Set the authorized redirect URI to `http://localhost:PORT/signin-google`.
+   Create an OAuth 2.0 Client ID at [console.cloud.google.com](https://console.cloud.google.com) → APIs & Services → Credentials. Add one authorized redirect URI per domain you access the app from (e.g. `http://localhost:5001/signin-google`).
 
    ```bash
    dotnet user-secrets set "Auth:Enabled" "true"
    dotnet user-secrets set "Auth:Google:ClientId" "your-client-id"
    dotnet user-secrets set "Auth:Google:ClientSecret" "your-client-secret"
    dotnet user-secrets set "Auth:AllowedEmails:0" "you@gmail.com"
+   # Optional: lock redirect_uri to a specific base URL (useful when behind a reverse proxy)
+   dotnet user-secrets set "Auth:AllowedBaseUrls:0" "http://localhost:5001"
    ```
 
 5. Run the application:
@@ -89,19 +91,20 @@ Postia.slnx
 
 All settings are in `appsettings.json`:
 
-| Key                  | Default          | Description                                |
-| -------------------- | ---------------- | ------------------------------------------ |
-| `LLM:Provider`       | `OpenAI`         | `OpenAI` or `AzureOpenAI`                  |
-| `LLM:ApiKey`         |                  | Your API key                               |
-| `LLM:Model`          | `gpt-4o-mini`    | Model/deployment name                      |
-| `LLM:Endpoint`       |                  | Azure OpenAI endpoint (required for Azure) |
-| `Tavily:ApiKey`      |                  | Tavily search API key                      |
-| `Postia:PostsFolder` | `App_Data/Posts` | Where post JSON files are stored           |
-| `Postia:KeysFolder`  | `App_Data/Keys`  | Where Data Protection keys are stored      |
-| `Auth:Enabled`       | `false`          | Set to `true` to enable Google OAuth       |
-| `Auth:AllowedEmails` | `[]`             | Array of Google email addresses allowed in |
-| `Auth:Google:ClientId` |               | Google OAuth client ID                     |
-| `Auth:Google:ClientSecret` |           | Google OAuth client secret                 |
+| Key                        | Default          | Description                                                                                  |
+| -------------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
+| `LLM:Provider`             | `OpenAI`         | `OpenAI` or `AzureOpenAI`                                                                    |
+| `LLM:ApiKey`               |                  | Your API key                                                                                 |
+| `LLM:Model`                | `gpt-4o`         | Model/deployment name                                                                        |
+| `LLM:Endpoint`             |                  | Azure OpenAI endpoint (required for Azure)                                                   |
+| `Tavily:ApiKey`            |                  | Tavily search API key                                                                        |
+| `Postia:PostsFolder`       | `App_Data/Posts` | Where post JSON files are stored                                                             |
+| `Postia:KeysFolder`        | `App_Data/Keys`  | Where Data Protection keys are stored                                                        |
+| `Auth:Enabled`             | `false`          | Set to `true` to enable Google OAuth                                                         |
+| `Auth:AllowedEmails`       | `[]`             | Array of Google email addresses allowed in                                                   |
+| `Auth:AllowedBaseUrls`     | `[]`             | Base URLs registered in Google Console (e.g. `http://postia.example.com`) — enables multi-domain OAuth |
+| `Auth:Google:ClientId`     |                  | Google OAuth client ID                                                                       |
+| `Auth:Google:ClientSecret` |                  | Google OAuth client secret                                                                   |
 
 ## Docker Deployment
 

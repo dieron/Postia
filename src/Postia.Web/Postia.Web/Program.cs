@@ -34,7 +34,10 @@ builder.Services.AddDataProtection()
 
 // Authentication
 var authEnabled = builder.Configuration.GetValue<bool>("Auth:Enabled");
-var allowedEmails = builder.Configuration.GetSection("Auth:AllowedEmails").Get<string[]>() ?? [];
+var allowedEmails = (builder.Configuration.GetSection("Auth:AllowedEmails").Get<string[]>() ?? [])
+	.Select(e => e.Trim())
+	.Where(e => e.Length > 0)
+	.ToArray();
 
 if (authEnabled)
 {
@@ -58,11 +61,44 @@ if (authEnabled)
 				?? throw new InvalidOperationException("Auth:Google:ClientId is required when Auth:Enabled is true.");
 			options.ClientSecret = builder.Configuration["Auth:Google:ClientSecret"]
 				?? throw new InvalidOperationException("Auth:Google:ClientSecret is required when Auth:Enabled is true.");
+
+			// Build the redirect_uri from the incoming request host (already resolved by
+			// UseForwardedHeaders), but only if it matches one of Auth:AllowedBaseUrls.
+			// This lets multiple domains (e.g. local + reverse-proxy) work simultaneously
+			// as long as each is registered in Google Console.
+			var allowedBaseUrls = (builder.Configuration.GetSection("Auth:AllowedBaseUrls").Get<string[]>() ?? [])
+				.Select(u => u.TrimEnd('/'))
+				.Where(u => u.Length > 0)
+				.ToArray();
+
+			if (allowedBaseUrls.Length > 0)
+			{
+				options.Events.OnRedirectToAuthorizationEndpoint = ctx =>
+				{
+					var req = ctx.HttpContext.Request;
+					var requestBase = $"{req.Scheme}://{req.Host}";
+					// Pick the allowlisted base URL that matches the current request, or fall back to the first.
+					var chosenBase = allowedBaseUrls
+						.FirstOrDefault(u => string.Equals(u, requestBase, StringComparison.OrdinalIgnoreCase))
+						?? allowedBaseUrls[0];
+					var callbackUri = chosenBase + ctx.Options.CallbackPath;
+					var ub = new UriBuilder(ctx.RedirectUri);
+					var query = System.Web.HttpUtility.ParseQueryString(ub.Query);
+					query["redirect_uri"] = callbackUri;
+					ub.Query = query.ToString();
+					ctx.Response.Redirect(ub.Uri.AbsoluteUri);
+					return Task.CompletedTask;
+				};
+			}
+
 			options.Events.OnTicketReceived = ctx =>
 			{
-				var email = ctx.Principal?.FindFirstValue(ClaimTypes.Email) ?? "";
+				var email = (ctx.Principal?.FindFirstValue(ClaimTypes.Email) ?? "").Trim();
 				if (!allowedEmails.Contains(email, StringComparer.OrdinalIgnoreCase))
-					ctx.Fail("Email not in allowlist.");
+				{
+					ctx.Response.Redirect($"/access-denied?email={Uri.EscapeDataString(email)}");
+					ctx.HandleResponse();
+				}
 				return Task.CompletedTask;
 			};
 			options.Events.OnRemoteFailure = ctx =>

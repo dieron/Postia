@@ -168,18 +168,19 @@ Two Docker volumes are required:
 
 Environment variables (`docker-compose.yml` reads them from `.env`):
 
-| Variable              | Purpose                                     |
-| --------------------- | ------------------------------------------- |
-| `LLM__ApiKey`         | OpenAI / Azure OpenAI key                   |
-| `LLM__Provider`       | `OpenAI` (default) or `AzureOpenAI`         |
-| `LLM__Model`          | Model name / deployment name                |
-| `LLM__Endpoint`       | Azure OpenAI endpoint                       |
-| `Tavily__ApiKey`      | Tavily search key                           |
-| `PORT`                | Host port to forward to container port 8080 |
-| `Auth__Enabled`       | `true` to enable Google OAuth gate          |
-| `Auth__Google__ClientId` | Google OAuth client ID                   |
-| `Auth__Google__ClientSecret` | Google OAuth client secret           |
-| `Auth__AllowedEmails__0` | First allowed email (repeat for more)    |
+| Variable                       | Purpose                                                              |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `LLM__ApiKey`                  | OpenAI / Azure OpenAI key                                            |
+| `LLM__Provider`                | `OpenAI` (default) or `AzureOpenAI`                                  |
+| `LLM__Model`                   | Model name / deployment name                                         |
+| `LLM__Endpoint`                | Azure OpenAI endpoint                                                |
+| `Tavily__ApiKey`               | Tavily search key                                                    |
+| `PORT`                         | Host port to forward to container port 8080                          |
+| `Auth__Enabled`                | `true` to enable Google OAuth gate                                   |
+| `Auth__Google__ClientId`       | Google OAuth client ID                                               |
+| `Auth__Google__ClientSecret`   | Google OAuth client secret                                           |
+| `Auth__AllowedEmails__0`       | First allowed email (repeat for more)                                |
+| `Auth__AllowedBaseUrls__0`     | First base URL registered in Google Console (repeat for more)        |
 
 ### Reverse proxy / Synology
 
@@ -200,17 +201,23 @@ Google OAuth access control is an optional gate that restricts the entire applic
 - Controlled by `Auth:Enabled` (`false` by default — no auth required).
 - When enabled, all Blazor pages carrying `[Authorize]` challenge unauthenticated visitors.
 - The cookie authentication handler's `OnRedirectToLogin` override sends them straight to `/auth/google` (bypassing the default `/Account/Login` path that would 404).
-- After Google completes the OAuth flow, `OnTicketReceived` checks the returned email against `Auth:AllowedEmails`. Non-listed accounts call `ctx.Fail()`, which triggers `OnRemoteFailure` → redirect to `/access-denied`.
+- After Google completes the OAuth flow, `OnTicketReceived` checks the returned email (whitespace-trimmed, case-insensitive) against `Auth:AllowedEmails`. Non-listed accounts are redirected to `/access-denied?email=<address>`, which shows the specific denied email and a "Try a different account" link.
 - Authenticated, allowed users get a persistent auth cookie (`postia.auth`) and the header shows their name and a sign-out button.
+
+### Multi-domain OAuth (`Auth:AllowedBaseUrls`)
+
+When `Auth:AllowedBaseUrls` is set, Postia overrides `redirect_uri` in the Google OAuth redirect to match the base URL the user is currently accessing the app from. This lets you register multiple base URLs in Google Console (e.g. `http://local-postia.example.com:8321/signin-google` and `http://postia.example.com/signin-google`) and have them all work simultaneously without reconfiguring anything.
+
+If the incoming request base doesn't match any allowlisted URL, the first entry is used as a fallback. If `AllowedBaseUrls` is empty, the default ASP.NET Core redirect_uri construction is used.
 
 ### Key endpoints
 
-| Endpoint | Method | Description |
-| --- | --- | --- |
-| `/auth/google?returnUrl=…` | GET | Initiates Google OAuth challenge |
-| `/signin-google` | GET | Google OAuth callback (handled automatically) |
-| `/auth/logout` | POST | Signs out and redirects to `/` |
-| `/access-denied` | GET | Shown when email is not in allowlist |
+| Endpoint                   | Method | Description                                   |
+| -------------------------- | ------ | --------------------------------------------- |
+| `/auth/google?returnUrl=…` | GET    | Initiates Google OAuth challenge              |
+| `/signin-google`           | GET    | Google OAuth callback (handled automatically) |
+| `/auth/logout`             | POST   | Signs out and redirects to `/`                |
+| `/access-denied`           | GET    | Shown when email is not in allowlist          |
 
 ### Configuration
 
@@ -218,6 +225,7 @@ Google OAuth access control is an optional gate that restricts the entire applic
 "Auth": {
   "Enabled": true,
   "AllowedEmails": ["alice@gmail.com", "bob@example.com"],
+  "AllowedBaseUrls": ["http://postia.example.com", "http://local-postia.example.com:8321"],
   "Google": {
     "ClientId": "…",
     "ClientSecret": "…"
@@ -225,4 +233,4 @@ Google OAuth access control is an optional gate that restricts the entire applic
 }
 ```
 
-For Docker/systemd deployments use the double-underscore env var form: `Auth__Enabled`, `Auth__AllowedEmails__0`, `Auth__Google__ClientId`, `Auth__Google__ClientSecret`.
+For Docker/systemd deployments use the double-underscore env var form: `Auth__Enabled`, `Auth__AllowedEmails__0`, `Auth__AllowedBaseUrls__0`, `Auth__Google__ClientId`, `Auth__Google__ClientSecret`.
