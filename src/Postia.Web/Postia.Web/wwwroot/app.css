@@ -793,7 +793,6 @@ html, body {
 .blazor-error-boundary::after {
     content: "An error has occurred."
 }
-}
 
 .form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
     color: var(--bs-secondary-color);
@@ -802,7 +801,7 @@ html, body {
 
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
-}}
+}
 
 /* ===== Login Page ===== */
 .login-page {
@@ -871,6 +870,11 @@ html, body {
     width: 18px;
     height: 18px;
     flex-shrink: 0;
+}
+
+/* ===== Navbar logo ===== */
+.navbar-logo {
+    display: block;
 }
 
 /* ===== Header user area ===== */
