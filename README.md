@@ -95,9 +95,10 @@ All settings are in `appsettings.json`:
 | -------------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
 | `LLM:Provider`             | `OpenAI`         | `OpenAI` or `AzureOpenAI`                                                                    |
 | `LLM:ApiKey`               |                  | Your API key                                                                                 |
-| `LLM:Model`                | `gpt-4o`         | Model/deployment name                                                                        |
+| `LLM:Model`                | `gpt-6.2-sol`    | Model/deployment name used by the feedback agents                                            |
+| `LLM:JudgeModel`           | `gpt-6.2-terra`  | Cheaper model/deployment for the dedup judge (falls back to `LLM:Model` when empty)          |
 | `LLM:Endpoint`             |                  | Azure OpenAI endpoint (required for Azure)                                                   |
-| `Tavily:ApiKey`            |                  | Tavily search API key                                                                        |
+| `Tavily:ApiKey`            |                  | Tavily search API key; when set, the fact-check and answering agents can search the web      |
 | `Postia:PostsFolder`       | `App_Data/Posts` | Where post JSON files are stored                                                             |
 | `Postia:KeysFolder`        | `App_Data/Keys`  | Where Data Protection keys are stored                                                        |
 | `Auth:Enabled`             | `false`          | Set to `true` to enable Google OAuth                                                         |

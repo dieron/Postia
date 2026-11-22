@@ -15,6 +15,8 @@ public class TavilySearchService : ISearchService
 		_apiKey = apiKey;
 	}
 
+	public bool IsConfigured => !string.IsNullOrWhiteSpace(_apiKey);
+
 	public async Task<SearchResult> SearchAsync(string query, CancellationToken ct = default)
 	{
 		var request = new TavilyRequest

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.AI;
 using OpenAI;
+using Postia.Agents;
 using Postia.Agents.Services;
 using Postia.Core.Models;
 using Postia.Core.Services;
@@ -110,8 +111,18 @@ if (authEnabled)
 		});
 
 }
+else
+{
+	// Pages carry [Authorize], so authentication services must exist even with auth off.
+	builder.Services.AddAuthentication();
+}
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+	// With auth off, let everyone through [Authorize] instead of challenging a scheme that isn't there.
+	if (!authEnabled)
+		options.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAssertion(_ => true).Build();
+});
 builder.Services.AddCascadingAuthenticationState();
 
 // Post persistence
@@ -124,28 +135,33 @@ builder.Services.AddHttpClient<TavilySearchService>();
 builder.Services.AddSingleton<ISearchService>(sp =>
 	new TavilySearchService(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(TavilySearchService)), tavilyApiKey));
 
-// LLM chat client
+// LLM chat clients
+// LLM:Model runs the feedback agents; LLM:JudgeModel (defaults to LLM:Model) runs the
+// cheaper dedup/compliance judge. For Azure OpenAI both are deployment names.
 var llmProvider = builder.Configuration["LLM:Provider"] ?? "OpenAI";
 var llmApiKey = builder.Configuration["LLM:ApiKey"] ?? string.Empty;
-var llmModel = builder.Configuration["LLM:Model"] ?? "gpt-4o-mini";
+var llmModel = builder.Configuration["LLM:Model"] ?? "gpt-6.2-sol";
+var llmJudgeModel = builder.Configuration["LLM:JudgeModel"] is { Length: > 0 } judgeModel ? judgeModel : llmModel;
 
-if (llmProvider.Equals("AzureOpenAI", StringComparison.OrdinalIgnoreCase))
+// Clients are created on first use, so the app still starts when no API key is configured.
+IChatClient createChatClient(string model)
 {
-	var endpoint = builder.Configuration["LLM:Endpoint"] ?? throw new InvalidOperationException("LLM:Endpoint is required for AzureOpenAI");
-	builder.Services.AddSingleton<IChatClient>(sp =>
+	if (llmProvider.Equals("AzureOpenAI", StringComparison.OrdinalIgnoreCase))
 	{
-		var client = new Azure.AI.OpenAI.AzureOpenAIClient(new Uri(endpoint), new System.ClientModel.ApiKeyCredential(llmApiKey));
-		return client.GetChatClient(llmModel).AsIChatClient();
-	});
+		var endpoint = builder.Configuration["LLM:Endpoint"] ?? throw new InvalidOperationException("LLM:Endpoint is required for AzureOpenAI");
+		var azureClient = new Azure.AI.OpenAI.AzureOpenAIClient(new Uri(endpoint), new System.ClientModel.ApiKeyCredential(llmApiKey));
+		return azureClient.GetChatClient(model).AsIChatClient();
+	}
+	return new OpenAIClient(llmApiKey).GetChatClient(model).AsIChatClient();
 }
-else
-{
-	builder.Services.AddSingleton<IChatClient>(sp =>
-	{
-		var client = new OpenAIClient(llmApiKey);
-		return client.GetChatClient(llmModel).AsIChatClient();
-	});
-}
+
+// Agents may call tools (web search), so their client runs the function-invocation loop.
+builder.Services.AddSingleton<IChatClient>(sp =>
+	createChatClient(llmModel)
+		.AsBuilder()
+		.UseFunctionInvocation(sp.GetRequiredService<ILoggerFactory>(), c => c.MaximumIterationsPerRequest = 5)
+		.Build(sp));
+builder.Services.AddKeyedSingleton<IChatClient>(ChatClientKeys.Judge, (_, _) => createChatClient(llmJudgeModel));
 
 // Agent orchestration
 var intentConfigDir = Path.Combine(AppContext.BaseDirectory, "IntentConfigs");
@@ -174,11 +190,11 @@ else
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 if (authEnabled)
 {
-	app.UseAuthentication();
-	app.UseAuthorization();
-
 	// Trigger Google OAuth challenge
 	app.MapGet("/auth/google", async (HttpContext ctx, string? returnUrl) =>
 	{

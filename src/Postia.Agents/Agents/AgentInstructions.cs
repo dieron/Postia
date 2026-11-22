@@ -63,7 +63,8 @@ public static class AgentInstructions
         correct date"), research requests, or anything else that expects a concrete answer.
         
         Use the post content and any referenced content (fetched from URLs in the author's
-        instructions) to inform your answers. If you don't know the answer, say so honestly.
+        instructions) to inform your answers. When a question needs facts you are not sure of,
+        use the search tool if it is available. If you don't know the answer, say so honestly.
         
         For each question or task you identify, return one suggestion where:
         - "summary" is a brief one-line answer or result

@@ -9,13 +9,17 @@
         <span class="postia-tagline">AI-Assisted Post Writer</span>
         <AuthorizeView>
             <Authorized>
-                <div class="postia-user-area">
-                    <span class="postia-username">@context.User.Identity?.Name</span>
-                    <form action="/auth/logout" method="post" class="postia-logout-form">
-                        <AntiforgeryToken />
-                        <button type="submit" class="postia-logout-btn">Sign out</button>
-                    </form>
-                </div>
+                @* With auth off everyone is "authorized" but anonymous, so there is nothing to sign out of. *@
+                @if (context.User.Identity?.IsAuthenticated == true)
+                {
+                    <div class="postia-user-area">
+                        <span class="postia-username">@context.User.Identity?.Name</span>
+                        <form action="/auth/logout" method="post" class="postia-logout-form">
+                            <AntiforgeryToken />
+                            <button type="submit" class="postia-logout-btn">Sign out</button>
+                        </form>
+                    </div>
+                }
             </Authorized>
         </AuthorizeView>
     </header>

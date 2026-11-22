@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Postia.Agents.Agents;
 using Postia.Agents.Models;
@@ -14,7 +15,8 @@ namespace Postia.Agents.Services;
 public sealed partial class AgentOrchestrationService : IAgentOrchestrationService
 {
 	private readonly IChatClient _chatClient;
-	private readonly ISearchService _searchService;
+	private readonly IChatClient _judgeClient;
+	private readonly IList<AITool>? _searchTools;
 	private readonly IHttpClientFactory _httpClientFactory;
 	private readonly WritingIntentConfigService _intentConfigService;
 	private readonly ILoggerFactory _loggerFactory;
@@ -22,15 +24,23 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 
 	private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+	// Ask the model for output that matches these schemas instead of relying on prompt wording alone.
+	private static readonly ChatResponseFormat FeedbackResponseFormat =
+		ChatResponseFormat.ForJsonSchema<AgentFeedbackOutput>(JsonOptions, "agent_feedback");
+	private static readonly ChatResponseFormat JudgeResponseFormat =
+		ChatResponseFormat.ForJsonSchema<JudgeOutput>(JsonOptions, "judge_result");
+
 	public AgentOrchestrationService(
 		IChatClient chatClient,
+		[FromKeyedServices(ChatClientKeys.Judge)] IChatClient judgeClient,
 		ISearchService searchService,
 		IHttpClientFactory httpClientFactory,
 		WritingIntentConfigService intentConfigService,
 		ILoggerFactory loggerFactory)
 	{
 		_chatClient = chatClient;
-		_searchService = searchService;
+		_judgeClient = judgeClient;
+		_searchTools = searchService.IsConfigured ? [TavilySearchTool.Create(searchService)] : null;
 		_httpClientFactory = httpClientFactory;
 		_intentConfigService = intentConfigService;
 		_loggerFactory = loggerFactory;
@@ -94,7 +104,8 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 			agentDefinitions.Add(new AgentDefinition(
 				"AnsweringAgent",
 				AgentInstructions.Answer,
-				FeedbackType.Answer));
+				FeedbackType.Answer,
+					_searchTools));
 		}
 
 		// Inject meta instructions and blockquote protection into each agent's system prompt.
@@ -211,7 +222,8 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 			agents.Add(new AgentDefinition(
 				"FactCheckAgent",
 				GetPrompt(FeedbackType.FactCheck, AgentInstructions.FactCheck),
-				FeedbackType.FactCheck));
+				FeedbackType.FactCheck,
+					_searchTools));
 		}
 
 		if (prefs.EnableStyleSuggestions && IsEnabled(FeedbackType.Style))
@@ -260,7 +272,13 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 				new(ChatRole.User, userPrompt)
 			};
 
-			var completion = await _chatClient.GetResponseAsync(messages, cancellationToken: ct);
+			var options = new ChatOptions
+			{
+				ResponseFormat = FeedbackResponseFormat,
+				Tools = def.Tools
+			};
+
+			var completion = await _chatClient.GetResponseAsync(messages, options, ct);
 			var text = completion.Text ?? string.Empty;
 			var json = ExtractJson(text);
 			var output = JsonSerializer.Deserialize<AgentFeedbackOutput>(json, JsonOptions);
@@ -329,18 +347,20 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 			## New candidate suggestions (0-indexed)
 			{candidatesBlock}
 
-			Return a JSON array of the 0-based indices of candidates that are ALL of the following:
+			Return the 0-based indices of candidates that are ALL of the following:
 			1. Genuinely novel — the core issue is NOT already covered by any dismissed suggestion
 			2. Compliant — the suggestion does not conflict with any author instruction listed above
 
-			Respond with only the JSON array, e.g.: [0, 2, 4]
-			If all candidates should be excluded, respond with: []
+			Respond with only a JSON object, e.g.: {"keep": [0, 2, 4]}
+			If all candidates should be excluded, respond with: {"keep": []}
 			""";
 
 		try
 		{
 			var messages = new List<ChatMessage> { new(ChatRole.User, prompt) };
-			var response = await _chatClient.GetResponseAsync(messages, cancellationToken: ct);
+			var options = new ChatOptions { ResponseFormat = JudgeResponseFormat };
+			var response = await _judgeClient.GetResponseAsync(messages, options, ct);
+			// Pulls the first [...] out of the reply, so it handles both {"keep": [...]} and a bare array.
 			var raw = ExtractJsonArray(response.Text ?? string.Empty);
 			var indices = JsonSerializer.Deserialize<List<int>>(raw, JsonOptions) ?? [];
 
@@ -364,6 +384,11 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 		string Instructions,
 		FeedbackType FeedbackType,
 		IList<AITool>? Tools = null);
+
+	private sealed class JudgeOutput
+	{
+		public List<int> Keep { get; set; } = [];
+	}
 
 	/// <summary>
 	/// Strips punctuation and extra whitespace to group near-duplicate summaries.
