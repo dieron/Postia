@@ -18,7 +18,7 @@ services:
       - LLM__ApiKey=${LLM__ApiKey:?LLM__ApiKey is required}
       - LLM__Model=${LLM__Model:-gpt-6.2-sol}
       # Cheaper model for the dedup/compliance judge (defaults to LLM__Model when empty)
-      - LLM__JudgeModel=${LLM__JudgeModel:-gpt-6.2-terra}
+      - LLM__JudgeModel=${LLM__JudgeModel:-gpt-6.1-terra}
       # Required only when LLM__Provider=AzureOpenAI
       - LLM__Endpoint=${LLM__Endpoint:-}
       # Tavily search API key (used by the FactCheck agent)
