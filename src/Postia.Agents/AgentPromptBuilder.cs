@@ -24,7 +24,7 @@ public static class AgentPromptBuilder
 		if (context.ReferencedContent.Count > 0)
 		{
 			sb.AppendLine("## Referenced Content");
-			sb.AppendLine("The following content was fetched from URLs the author mentioned:");
+			sb.AppendLine("The following content comes from pages the author referenced:");
 			foreach (var (url, content) in context.ReferencedContent)
 			{
 				sb.AppendLine($"### Source: {url}");

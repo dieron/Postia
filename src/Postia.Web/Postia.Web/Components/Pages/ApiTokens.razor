@@ -1,0 +1,199 @@
+@page "/settings/api-tokens"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using System.Security.Claims
+@using Postia.Core.Models
+@using Postia.Core.Services
+@using Postia.Web.Api
+@inject IApiTokenStore TokenStore
+@inject AccessSettings Access
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>API tokens · Postia</PageTitle>
+
+<div class="home-container">
+    <div class="home-hero">
+        <h1>API tokens</h1>
+        <p>Tokens let the browser extension ask Postia for feedback on your behalf.</p>
+    </div>
+
+    @if (!Access.AuthEnabled)
+    {
+        <div class="home-create">
+            <p class="token-notice">
+                Sign-in is turned off on this server, so the API at <code>@ApiBase</code> accepts requests
+                without a token. Turn on <code>Auth:Enabled</code> before exposing Postia beyond your own network;
+                you can create tokens here once it is on.
+            </p>
+        </div>
+    }
+    else if (_email is null)
+    {
+        <div class="home-create">
+            <p class="token-notice">Your sign-in did not include an email address, so tokens can't be tied to you.</p>
+        </div>
+    }
+    else
+    {
+        <div class="home-create">
+            @if (_newSecret is not null)
+            {
+                <div class="token-secret">
+                    <label for="newToken">New token for "@_newTokenName". Copy it now: Postia only keeps a fingerprint and can't show it again.</label>
+                    <div class="url-create-row">
+                        <input id="newToken" class="form-input token-secret-input" readonly value="@_newSecret" onfocus="this.select()" />
+                        <button type="button" class="btn-create btn-url" @onclick="CopySecret">Copy</button>
+                    </div>
+                    @if (_copyStatus is not null)
+                    {
+                        <span class="form-hint">@_copyStatus</span>
+                    }
+                    <button type="button" class="token-link-btn" @onclick="() => _newSecret = null">I've copied it</button>
+                </div>
+            }
+
+            <EditForm Model="@_model" OnValidSubmit="CreateToken">
+                <div class="form-group">
+                    <label for="tokenName">Token name</label>
+                    <InputText id="tokenName" @bind-Value="_model.Name" class="form-input"
+                               maxlength="@FileApiTokenStore.MaxNameLength" placeholder="Firefox on my laptop" />
+                    <span class="form-hint">Name it after the browser or device that will use it, so you know which one to revoke.</span>
+                    @if (_error is not null)
+                    {
+                        <span class="form-error">@_error</span>
+                    }
+                </div>
+                <button type="submit" class="btn-create" disabled="@_busy">Create token</button>
+            </EditForm>
+
+            <p class="token-server">In the extension's settings, use the server address <code>@ApiBase</code> and a token from this page.</p>
+        </div>
+
+        @if (_tokens.Count > 0)
+        {
+            <div class="home-recent">
+                <h2>Your tokens</h2>
+                <div class="post-list">
+                    @foreach (var token in _tokens)
+                    {
+                        <div class="post-card token-card" @key="token.Id">
+                            <div class="token-info">
+                                <span class="post-title">@token.Name</span>
+                                <span class="post-date">
+                                    <code>@token.Prefix…</code>
+                                    · created @token.CreatedUtc.ToString("MMM d, yyyy")
+                                    · @(token.LastUsedUtc is { } used ? $"last used {used:MMM d, yyyy HH:mm}" : "never used")
+                                </span>
+                            </div>
+                            @if (_confirmRevokeId == token.Id)
+                            {
+                                <div class="token-actions">
+                                    <button type="button" class="token-revoke-btn confirm" disabled="@_busy" @onclick="() => RevokeToken(token.Id)">Revoke</button>
+                                    <button type="button" class="token-link-btn" @onclick="() => _confirmRevokeId = null">Keep</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <button type="button" class="token-revoke-btn" @onclick="() => _confirmRevokeId = token.Id">Revoke…</button>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    private readonly CreateTokenModel _model = new();
+    private IReadOnlyList<ApiToken> _tokens = [];
+    private string? _email;
+    private string? _error;
+    private string? _newSecret;
+    private string? _newTokenId;
+    private string? _newTokenName;
+    private string? _copyStatus;
+    private string? _confirmRevokeId;
+    private bool _busy;
+
+    private string ApiBase => Nav.BaseUri.TrimEnd('/');
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Access.AuthEnabled || AuthState is null)
+            return;
+
+        var user = (await AuthState).User;
+        _email = user.FindFirstValue(ClaimTypes.Email);
+        if (_email is not null)
+            _tokens = await TokenStore.ListAsync(_email);
+    }
+
+    private async Task CreateToken()
+    {
+        if (_email is null) return;
+
+        _error = null;
+        _busy = true;
+        try
+        {
+            var (token, secret) = await TokenStore.CreateAsync(_email, _model.Name);
+            _newSecret = secret;
+            _newTokenId = token.Id;
+            _newTokenName = token.Name;
+            _copyStatus = null;
+            _model.Name = "";
+            _tokens = await TokenStore.ListAsync(_email);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            _error = ex is ArgumentException arg ? arg.Message.Split(" (Parameter")[0] : ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RevokeToken(string tokenId)
+    {
+        if (_email is null) return;
+
+        _busy = true;
+        try
+        {
+            await TokenStore.RevokeAsync(_email, tokenId);
+            _confirmRevokeId = null;
+            if (tokenId == _newTokenId)
+                _newSecret = null;
+            _tokens = await TokenStore.ListAsync(_email);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CopySecret()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _newSecret);
+            _copyStatus = "Copied.";
+        }
+        catch (JSException)
+        {
+            // The clipboard API only exists on HTTPS and localhost, and browsers may still refuse it.
+            _copyStatus = "The browser didn't allow copying from this page. Click the token to select it, then copy it.";
+        }
+    }
+
+    private sealed class CreateTokenModel
+    {
+        public string Name { get; set; } = "";
+    }
+}

@@ -909,3 +909,116 @@ html, body {
     border-color: #e94560;
     color: #e94560;
 }
+
+.postia-header-link {
+    font-size: 0.8rem;
+    color: #8892b0;
+    text-decoration: none;
+}
+
+.postia-header-link:hover {
+    color: #e94560;
+}
+
+/* ===== API tokens page ===== */
+.token-notice,
+.token-server {
+    margin: 0;
+    color: #8892b0;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.token-server {
+    margin-top: 1.25rem;
+}
+
+.token-notice code,
+.token-server code,
+.token-card code {
+    color: #cdd6f4;
+    background: #16213e;
+    padding: 0.05rem 0.3rem;
+    border-radius: 3px;
+}
+
+.token-secret {
+    margin-bottom: 1.5rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid #2a2a4a;
+}
+
+.token-secret label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-size: 0.9rem;
+    color: #cdd6f4;
+}
+
+.token-secret-input {
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 0.85rem;
+}
+
+.token-card {
+    gap: 1rem;
+}
+
+.token-card:hover {
+    border-color: #2a2a4a;
+}
+
+.token-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.token-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+.token-revoke-btn {
+    flex-shrink: 0;
+    background: transparent;
+    border: 1px solid #2a2a4a;
+    color: #8892b0;
+    border-radius: 4px;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.token-revoke-btn:hover,
+.token-revoke-btn.confirm {
+    border-color: #e94560;
+    color: #e94560;
+}
+
+.token-revoke-btn.confirm:hover {
+    background: #e94560;
+    color: #fff;
+}
+
+.token-link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    margin-top: 0.5rem;
+    color: #8892b0;
+    font-size: 0.8rem;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.token-actions .token-link-btn {
+    margin-top: 0;
+}
+
+.token-link-btn:hover {
+    color: #cdd6f4;
+}

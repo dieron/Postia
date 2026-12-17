@@ -146,7 +146,7 @@ else
         {
             try
             {
-                var feedback = await AgentService.RequestFeedbackAsync(_session, cts.Token);
+                var feedback = await AgentService.RequestFeedbackAsync(_session, ct: cts.Token);
                 await InvokeAsync(() =>
                 {
                     // Remove old active items — they were never explicitly dismissed

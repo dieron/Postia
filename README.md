@@ -18,6 +18,7 @@ Postia is an interactive AI-powered writing assistant for blog posts. Write in M
 - **Auto-create posts**: Navigate to `/p/any-slug` to create a new post directly from the URL bar
 - **File-based persistence**: Posts saved as JSON files, no database required
 - **Google OAuth access control**: Restrict access to a configurable allowlist of Google accounts
+- **HTTP API for a browser extension**: A token-protected JSON endpoint runs the same agents on any text, optionally with the text of the page the author is on
 - **Dark theme UI**: Modern dark interface optimized for writing
 
 ## Architecture
@@ -100,12 +101,46 @@ All settings are in `appsettings.json`:
 | `LLM:Endpoint`             |                  | Azure OpenAI endpoint (required for Azure)                                                   |
 | `Tavily:ApiKey`            |                  | Tavily search API key; when set, the fact-check and answering agents can search the web      |
 | `Postia:PostsFolder`       | `App_Data/Posts` | Where post JSON files are stored                                                             |
-| `Postia:KeysFolder`        | `App_Data/Keys`  | Where Data Protection keys are stored                                                        |
+| `Postia:KeysFolder`        | `App_Data/Keys`  | Where Data Protection keys and API tokens (`api-tokens.json`) are stored                     |
 | `Auth:Enabled`             | `false`          | Set to `true` to enable Google OAuth                                                         |
 | `Auth:AllowedEmails`       | `[]`             | Array of Google email addresses allowed in                                                   |
 | `Auth:AllowedBaseUrls`     | `[]`             | Base URLs registered in Google Console (e.g. `http://postia.example.com`) — enables multi-domain OAuth |
 | `Auth:Google:ClientId`     |                  | Google OAuth client ID                                                                       |
 | `Auth:Google:ClientSecret` |                  | Google OAuth client secret                                                                   |
+| `Api:FeedbackRequestsPerMinute` | `10`        | How many `/api/v1/feedback` calls one API token (or, with auth off, one IP address) may make per minute |
+
+## HTTP API
+
+Postia has a small JSON API under `/api/v1` for the browser extension (or any other client). It runs the same agents as the editor, but nothing is saved: each request carries the text and anything the author has already dismissed.
+
+**Authentication.** With `Auth:Enabled` on, every call needs a personal API token in the `Authorization: Bearer postia_…` header. Sign in, choose **API tokens** in the header (`/settings/api-tokens`), and create one per browser or device. Postia stores only a SHA-256 hash of each token, so it is shown once. A token stops working when you revoke it or when its owner is removed from `Auth:AllowedEmails`. With auth off, the API is as open as the rest of the app and needs no token.
+
+| Endpoint            | Method | Description                                                                  |
+| ------------------- | ------ | ---------------------------------------------------------------------------- |
+| `/api/v1/me`        | GET    | Checks the server address and token; returns `authEnabled`, `email`, `tokenName` |
+| `/api/v1/intents`   | GET    | Lists the writing modes (`intent`, `label`, `description`)                   |
+| `/api/v1/feedback`  | POST   | Runs the agents on the text and returns suggestions                          |
+
+`POST /api/v1/feedback` takes:
+
+```json
+{
+  "text": "Hi Sam, I checked teh numbers and they look fine.",
+  "intent": "email",
+  "instructions": ["Keep it short", "Is Q3 the right quarter?"],
+  "page": { "url": "https://mail.example.com/compose", "title": "Compose", "text": "Sam wrote: can you check the Q3 numbers?" },
+  "dismissed": [{ "type": "Style", "summary": "Add a greeting", "details": "", "applied": false }],
+  "maxItems": 5
+}
+```
+
+Only `text` is required. `intent` is a writing mode name, matched case-insensitively with or without dashes (`Email`, `social-media-post`); it defaults to `BlogPost`. `instructions` play the role of the editor's meta instructions, including URL fetching and the answering agent. `page` is what the extension sees in the browser, so it works for pages behind a login that the server could not fetch; its text is trimmed to 8,000 characters. Send `dismissed` (and applied) suggestions back so they aren't repeated.
+
+The response is `{ "items": [ … ] }`, where each item has `id`, `type` (`FactCheck`, `Style`, `Structure`, `Terminology`, `General` or `Answer`), `summary`, `details`, `importance`, `sourceAgent`, `originalText`, `replacementText` and an optional `span` (`start`, `length` in the text as sent). Apply a suggestion by replacing `originalText` with `replacementText`.
+
+Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457) JSON: `400` with per-field `errors` for a bad request, `401` for a missing or invalid token, `413` for a body over 1 MB, and `429` with `Retry-After` when the rate limit is hit. Limits: text up to 50,000 characters, up to 20 instructions of 2,000 characters each, up to 50 dismissed suggestions, `maxItems` 1–20.
+
+A browser extension should call the API from its background script or side panel, which may make cross-origin requests to the hosts it has permission for. Content scripts are bound by the page's CORS rules, and the API sends no CORS headers.
 
 ## Docker Deployment
 
@@ -126,7 +161,7 @@ All settings are in `appsettings.json`:
 
 3. Open `http://localhost:8321` (or whatever `PORT` you set in `.env`).
 
-Posts are stored in a named Docker volume (`postia-data`). Data Protection keys are persisted in a separate volume (`postia-keys`) so antiforgery tokens survive container restarts.
+Posts are stored in a named Docker volume (`postia-data`). Data Protection keys and API tokens (`api-tokens.json`) are persisted in a separate volume (`postia-keys`) so antiforgery tokens and API tokens survive container restarts.
 
 ### Synology NAS (Container Manager)
 

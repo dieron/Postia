@@ -47,7 +47,10 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 		_logger = loggerFactory.CreateLogger<AgentOrchestrationService>();
 	}
 
-	public async Task<List<FeedbackItem>> RequestFeedbackAsync(PostSession session, CancellationToken ct = default)
+	public async Task<List<FeedbackItem>> RequestFeedbackAsync(
+		PostSession session,
+		IReadOnlyDictionary<string, string>? providedContent = null,
+		CancellationToken ct = default)
 	{
 		var intentConfig = _intentConfigService.GetConfig(session.UserPreferences.WritingIntent);
 
@@ -69,11 +72,18 @@ public sealed partial class AgentOrchestrationService : IAgentOrchestrationServi
 
 		var activeMetaMessages = session.MetaMessages.Where(m => m.IsActive).ToList();
 
-		// Extract URLs from meta messages and fetch their content for context.
-		var urls = ExtractUrls(activeMetaMessages);
-		var referencedContent = urls.Count > 0
-			? await FetchUrlsAsync(urls, ct)
-			: new Dictionary<string, string>();
+		// Start from what the caller provided, then fetch any other URLs the meta messages mention.
+		var referencedContent = providedContent is null
+			? new Dictionary<string, string>()
+			: new Dictionary<string, string>(providedContent);
+		var urls = ExtractUrls(activeMetaMessages)
+			.Where(u => !referencedContent.ContainsKey(u))
+			.ToList();
+		if (urls.Count > 0)
+		{
+			foreach (var (url, content) in await FetchUrlsAsync(urls, ct))
+				referencedContent[url] = content;
+		}
 
 		// Detect questions in meta messages for the answering agent.
 		var questions = activeMetaMessages

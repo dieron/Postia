@@ -1,9 +1,11 @@
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.AI;
 using OpenAI;
@@ -11,6 +13,7 @@ using Postia.Agents;
 using Postia.Agents.Services;
 using Postia.Core.Models;
 using Postia.Core.Services;
+using Postia.Web.Api;
 using Postia.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,15 +38,17 @@ builder.Services.AddDataProtection()
 
 // Authentication
 var authEnabled = builder.Configuration.GetValue<bool>("Auth:Enabled");
-var allowedEmails = (builder.Configuration.GetSection("Auth:AllowedEmails").Get<string[]>() ?? [])
-	.Select(e => e.Trim())
-	.Where(e => e.Length > 0)
-	.ToArray();
+var access = new AccessSettings(
+	authEnabled,
+	builder.Configuration.GetSection("Auth:AllowedEmails").Get<string[]>() ?? []);
+builder.Services.AddSingleton(access);
 
 if (authEnabled)
 {
 	builder.Services
 		.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+		// The HTTP API (browser extension) signs in with personal tokens, never with the cookie.
+		.AddScheme<AuthenticationSchemeOptions, ApiTokenAuthenticationHandler>(ApiAccess.Scheme, null)
 		.AddCookie(options =>
 		{
 			options.Cookie.Name = "postia.auth";
@@ -95,7 +100,7 @@ if (authEnabled)
 			options.Events.OnTicketReceived = ctx =>
 			{
 				var email = (ctx.Principal?.FindFirstValue(ClaimTypes.Email) ?? "").Trim();
-				if (!allowedEmails.Contains(email, StringComparer.OrdinalIgnoreCase))
+				if (!access.IsAllowed(email))
 				{
 					ctx.Response.Redirect($"/access-denied?email={Uri.EscapeDataString(email)}");
 					ctx.HandleResponse();
@@ -119,15 +124,53 @@ else
 
 builder.Services.AddAuthorization(options =>
 {
+	var allowEveryone = new AuthorizationPolicyBuilder().RequireAssertion(_ => true).Build();
+
 	// With auth off, let everyone through [Authorize] instead of challenging a scheme that isn't there.
 	if (!authEnabled)
-		options.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAssertion(_ => true).Build();
+		options.DefaultPolicy = allowEveryone;
+
+	// The API is as open as the pages: with auth on it needs a token, with auth off it needs nothing.
+	options.AddPolicy(ApiAccess.Policy, authEnabled
+		? new AuthorizationPolicyBuilder(ApiAccess.Scheme).RequireAuthenticatedUser().Build()
+		: allowEveryone);
 });
 builder.Services.AddCascadingAuthenticationState();
+
+// Each feedback request runs every agent, so cap how often one token (or, with auth off, one IP) can ask.
+var feedbackRequestsPerMinute = builder.Configuration.GetValue("Api:FeedbackRequestsPerMinute", 10);
+builder.Services.AddRateLimiter(options =>
+{
+	options.AddPolicy(ApiAccess.FeedbackRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
+		ctx.User.FindFirstValue(ApiAccess.TokenIdClaim) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+		_ => new FixedWindowRateLimiterOptions
+		{
+			PermitLimit = feedbackRequestsPerMinute,
+			Window = TimeSpan.FromMinutes(1),
+			QueueLimit = 0
+		}));
+	options.OnRejected = async (ctx, ct) =>
+	{
+		if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+			ctx.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+		await Results.Problem(
+			statusCode: StatusCodes.Status429TooManyRequests,
+			title: "Too many feedback requests",
+			detail: $"The limit is {feedbackRequestsPerMinute} per minute.")
+			.ExecuteAsync(ctx.HttpContext);
+	};
+});
+
+// API errors are answered as problem JSON; page errors keep using the /Error page.
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 
 // Post persistence
 var postsFolder = builder.Configuration.GetValue<string>("Postia:PostsFolder") ?? "App_Data/Posts";
 builder.Services.AddSingleton<IPostSessionService>(new FilePostSessionService(postsFolder));
+
+// API tokens live next to the Data Protection keys, which are already on persistent storage in every deployment.
+builder.Services.AddSingleton<IApiTokenStore>(new FileApiTokenStore(Path.Combine(keysFolder, "api-tokens.json")));
 
 // Tavily search
 var tavilyApiKey = builder.Configuration["Tavily:ApiKey"] ?? string.Empty;
@@ -189,9 +232,17 @@ else
 	app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.Use((ctx, next) =>
+{
+	// API clients get bare status codes, not the HTML "not found" page.
+	if (ApiAccess.IsApiRequest(ctx) && ctx.Features.Get<IStatusCodePagesFeature>() is { } statusCodePages)
+		statusCodePages.Enabled = false;
+	return next(ctx);
+});
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 if (authEnabled)
 {
@@ -213,6 +264,7 @@ if (authEnabled)
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapPostiaApi();
 app.MapRazorComponents<App>()
 	.AddInteractiveServerRenderMode()
 	.AddInteractiveWebAssemblyRenderMode()

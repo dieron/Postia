@@ -39,8 +39,8 @@ Postia is a three-tier Blazor Web Application with AI agent orchestration for in
 
 Domain models and persistence. No external dependencies beyond the BCL.
 
-- **Models/**: `PostSession`, `FeedbackItem`, `MetaMessage`, `TextSpan`, `UserPreferences`, enums (`FeedbackType`, `FeedbackStatus`)
-- **Services/**: `IPostSessionService`, `ISearchService`, `FilePostSessionService`, `SearchResult`
+- **Models/**: `PostSession`, `FeedbackItem`, `MetaMessage`, `TextSpan`, `UserPreferences`, `ApiToken`, enums (`FeedbackType`, `FeedbackStatus`)
+- **Services/**: `IPostSessionService`, `ISearchService`, `FilePostSessionService`, `SearchResult`, `IApiTokenStore`, `FileApiTokenStore` (API tokens as SHA-256 hashes in one JSON file)
 
 ### Postia.Agents
 
@@ -59,6 +59,8 @@ Blazor Web App with Interactive Server rendering for the editor.
 
 - **Components/Pages/**: `Home.razor` (post listing/creation with writing mode selector), `Editor.razor` (three-pane editor)
 - **Components/Pages/**: `PostEditor.razor`, `FeedbackPanel.razor`, `MetaChatPanel.razor`
+- **Components/Pages/**: `ApiTokens.razor` (`/settings/api-tokens`: create and revoke API tokens)
+- **Api/**: the `/api/v1` JSON endpoints (`ApiEndpoints`), the bearer-token authentication handler, `AccessSettings` (auth switch and email allowlist) and the API's problem-JSON error handler
 - **wwwroot/js/**: EasyMDE JS interop module
 
 ## Agent System
@@ -86,7 +88,7 @@ Each agent receives:
 - Active meta instructions (user guidance), also injected into each agent's system prompt
 - Per-agent dismissed feedback history (only items of the same `FeedbackType`)
 - User preferences (which agents/types are enabled)
-- Referenced content fetched from URLs found in meta messages
+- Referenced content fetched from URLs found in meta messages, plus content the caller already has (the API passes the text of the page the browser extension runs on; URLs provided this way are not fetched again)
 - Active meta messages exposed as "Author Messages" for the Answering agent (other agents receive them as system-prompt directives)
 
 ### Dismissed Feedback & Re-suggestion
@@ -147,6 +149,17 @@ The agent uses a dedicated prompt path: it receives meta messages framed as "Aut
 3. Clicking Apply calls `PostEditor.ApplyReplacementAsync()` via JS interop to replace text in the editor
 4. The feedback item is marked as `Applied` and persisted
 
+### API Feedback Flow
+
+`POST /api/v1/feedback` (see the README for the request and response) builds an in-memory `PostSession` from the request and calls the same `RequestFeedbackAsync` as the editor. Nothing is saved:
+
+1. The request is validated first; the orchestrator, and with it the LLM clients, is only resolved afterwards
+2. `instructions` become active meta messages, `dismissed` become `Dismissed` / `Applied` feedback items
+3. `page` (URL, title, rendered text trimmed to 8 000 chars) is passed as provided content, keyed by its URL
+4. The returned items are mapped to DTOs with string enum values
+
+The endpoint is rate-limited per token (`Api:FeedbackRequestsPerMinute`, fixed one-minute window) and accepts bodies up to 1 MB. API requests skip the HTML status-code pages and the `/Error` page: errors come back as problem JSON.
+
 ### Auto-Create Posts
 
 Navigating to `/p/{new-slug}` automatically creates a blank post if one doesn't exist, enabling quick post creation from the URL bar.
@@ -164,7 +177,7 @@ Two Docker volumes are required:
 | Volume        | Mount path    | Purpose                                                            |
 | ------------- | ------------- | ------------------------------------------------------------------ |
 | `postia-data` | `/data/posts` | Post JSON files                                                    |
-| `postia-keys` | `/data/keys`  | ASP.NET Data Protection keys (antiforgery tokens survive restarts) |
+| `postia-keys` | `/data/keys`  | ASP.NET Data Protection keys (antiforgery tokens survive restarts) and API tokens (`api-tokens.json`) |
 
 Environment variables (`docker-compose.yml` reads them from `.env`):
 
@@ -181,6 +194,7 @@ Environment variables (`docker-compose.yml` reads them from `.env`):
 | `Auth__Google__ClientSecret`   | Google OAuth client secret                                           |
 | `Auth__AllowedEmails__0`       | First allowed email (repeat for more)                                |
 | `Auth__AllowedBaseUrls__0`     | First base URL registered in Google Console (repeat for more)        |
+| `Api__FeedbackRequestsPerMinute` | Feedback API calls allowed per token per minute (default 10)       |
 
 ### Reverse proxy / Synology
 
@@ -210,6 +224,15 @@ When `Auth:AllowedBaseUrls` is set, Postia overrides `redirect_uri` in the Googl
 
 If the incoming request base doesn't match any allowlisted URL, the first entry is used as a fallback. If `AllowedBaseUrls` is empty, the default ASP.NET Core redirect_uri construction is used.
 
+### API tokens
+
+The `/api/v1` endpoints use their own authentication scheme (`ApiToken`) and never accept the auth cookie, so a page on another site can't use a signed-in browser to call them.
+
+- Signed-in users create and revoke tokens at `/settings/api-tokens` (linked as **API tokens** in the header). A token is `postia_` followed by 32 random bytes in base64url; it is shown once.
+- `FileApiTokenStore` keeps each token's SHA-256 hash, name, owner email, prefix and created / last-used times in `{Postia:KeysFolder}/api-tokens.json`. Last-used is written at most every 5 minutes per token.
+- `ApiTokenAuthenticationHandler` reads `Authorization: Bearer …`, looks the hash up, and also checks that the owner is still in `Auth:AllowedEmails`. Failures return `401` problem JSON with `WWW-Authenticate: Bearer`.
+- With `Auth:Enabled` off the `Api` policy allows everyone, matching the pages; the token page then explains that no token is needed.
+
 ### Key endpoints
 
 | Endpoint                   | Method | Description                                   |
@@ -218,6 +241,8 @@ If the incoming request base doesn't match any allowlisted URL, the first entry 
 | `/signin-google`           | GET    | Google OAuth callback (handled automatically) |
 | `/auth/logout`             | POST   | Signs out and redirects to `/`                |
 | `/access-denied`           | GET    | Shown when email is not in allowlist          |
+| `/settings/api-tokens`     | GET    | Create and revoke API tokens                  |
+| `/api/v1/*`                | —      | JSON API, bearer token when auth is on        |
 
 ### Configuration
 

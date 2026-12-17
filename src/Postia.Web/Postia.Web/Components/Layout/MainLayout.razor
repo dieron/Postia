@@ -14,6 +14,7 @@
                 {
                     <div class="postia-user-area">
                         <span class="postia-username">@context.User.Identity?.Name</span>
+                        <a href="/settings/api-tokens" class="postia-header-link">API tokens</a>
                         <form action="/auth/logout" method="post" class="postia-logout-form">
                             <AntiforgeryToken />
                             <button type="submit" class="postia-logout-btn">Sign out</button>
