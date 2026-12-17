@@ -160,6 +160,18 @@ The agent uses a dedicated prompt path: it receives meta messages framed as "Aut
 
 The endpoint is rate-limited per token (`Api:FeedbackRequestsPerMinute`, fixed one-minute window) and accepts bodies up to 1 MB. API requests skip the HTML status-code pages and the `/Error` page: errors come back as problem JSON.
 
+### Browser Extension
+
+`extension/` holds a Manifest V3 extension for Chrome (side panel) and Firefox (sidebar), built from one source by `extension/build.mjs`. It holds no site access at install time:
+
+1. Clicking the toolbar button (or the shortcut) opens the panel and grants `activeTab` for that tab
+2. **Get feedback** injects `captureDraft` into the page: it finds the focused text field or `contenteditable` editor (through same-origin frames and shadow roots), or else the selection, and the text around it
+3. The panel posts that to `/api/v1/feedback` with the token from the settings page; the server's address is an optional host permission granted in the settings page
+4. **Apply** injects `applySuggestion`, which replaces `originalText` in the same field via `execCommand('insertText')`, so the page's editor sees a normal edit
+5. Applied and dismissed suggestions are kept per draft (page URL) and sent back with the next request
+
+See `extension/README.md` for installing, permissions and tests.
+
 ### Auto-Create Posts
 
 Navigating to `/p/{new-slug}` automatically creates a blank post if one doesn't exist, enabling quick post creation from the URL bar.

@@ -1,0 +1,79 @@
+body {
+	min-height: 100vh;
+}
+
+main {
+	max-width: 620px;
+	margin: 2.5rem auto;
+	padding: 0 1rem;
+}
+
+.title {
+	display: flex;
+	align-items: center;
+	gap: 0.85rem;
+	margin-bottom: 1.5rem;
+}
+
+.title h1 {
+	margin: 0;
+	font-size: 1.6rem;
+	color: var(--accent);
+}
+
+.title p {
+	margin: 0.1rem 0 0;
+	color: var(--muted);
+}
+
+.card {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 1.4rem;
+	margin-bottom: 1.5rem;
+}
+
+.field {
+	margin-bottom: 1.1rem;
+}
+
+.actions {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	flex-wrap: wrap;
+}
+
+#result {
+	font-size: 0.9rem;
+}
+
+.about h2 {
+	font-size: 1rem;
+	margin: 0 0 0.5rem;
+}
+
+.about h2:not(:first-child) {
+	margin-top: 1.2rem;
+}
+
+.about p, .about ol {
+	margin: 0 0 0.6rem;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+.about b {
+	color: var(--text);
+	font-weight: 600;
+}
+
+kbd {
+	background: var(--field);
+	border: 1px solid var(--border);
+	border-radius: 3px;
+	padding: 0 0.3rem;
+	font: 0.85em Consolas, monospace;
+	color: var(--text);
+}

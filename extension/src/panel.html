@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Postia</title>
+	<link rel="stylesheet" href="common.css">
+	<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+	<header class="bar">
+		<img src="icons/icon-32.png" alt="" width="20" height="20">
+		<span class="brand">Postia</span>
+		<button id="openSettings" type="button" class="link">Settings</button>
+	</header>
+
+	<main>
+		<section id="setup" class="setup" hidden>
+			<p>Connect the extension to your Postia server to get started.</p>
+			<button id="setupButton" type="button" class="primary">Open settings</button>
+		</section>
+
+		<section id="compose" hidden>
+			<p id="target" class="target"></p>
+
+			<div class="field">
+				<label for="mode">Writing mode</label>
+				<select id="mode"></select>
+			</div>
+
+			<div class="field">
+				<label for="instructions">Instructions <span class="optional">(optional, one per line)</span></label>
+				<textarea id="instructions" rows="2" placeholder="Keep it formal&#10;Is the date right?"></textarea>
+			</div>
+
+			<label class="check">
+				<input id="includePage" type="checkbox">
+				<span>Include text from the page, like the email you're replying to</span>
+			</label>
+
+			<div class="run-row">
+				<button id="run" type="button" class="primary">Get feedback</button>
+				<button id="cancel" type="button" class="secondary" hidden>Cancel</button>
+			</div>
+
+			<div id="status" class="status" role="status" aria-live="polite"></div>
+		</section>
+
+		<section id="results" class="results" aria-label="Suggestions"></section>
+	</main>
+
+	<script type="module" src="panel.js"></script>
+</body>
+</html>

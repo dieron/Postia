@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>Re: Q3 numbers - Test Mail</title>
+</head>
+<body>
+	<nav>Inbox · Sent · Drafts</nav>
+	<main id="thread-view">
+		<article id="thread">
+			<h1>Re: Q3 numbers</h1>
+			<p>
+				Sam wrote: Hi, could you check the Q3 numbers before Friday? The board meets on Monday and I would
+				like to send them the summary on Saturday morning. The spreadsheet is in the shared drive under
+				Finance / Reports / 2026. Totals should match the ledger export from last week; if they don't,
+				flag the rows that differ and we can go through them together on Thursday afternoon.
+			</p>
+			<p>
+				Also, Priya asked whether the marketing spend is now split by region. As far as I know it is,
+				starting from July, but please double-check, because the August report still shows a single line
+				for it. If the split is missing, add a note so the board doesn't compare apples and oranges.
+			</p>
+			<p>
+				One more thing: the travel budget was revised in September. The revision is in the email from
+				Daniel on September 12th. Please make sure the Q3 sheet uses the revised numbers, otherwise the
+				variance column will look much worse than it really is. Thanks a lot, and sorry for the rush.
+			</p>
+			<p>
+				PS: if you need access to the ledger export, ask IT. Last time it took them a day to set it up,
+				so it's worth asking early. The export itself is a CSV with one row per transaction.
+			</p>
+		</article>
+
+		<section id="reply">
+			<textarea id="plain" rows="4" cols="60">Hi Sam, I checked teh numbers and they look fine.</textarea>
+			<div id="editor" contenteditable="true"><p>Thanks for the <b>quick</b> reply. I checked teh totals.</p></div>
+			<input id="search" type="search" value="">
+		</section>
+	</main>
+	<script>
+		window.plainInputs = 0;
+		window.editorInputs = 0;
+		document.getElementById('plain').addEventListener('input', () => window.plainInputs++);
+		document.getElementById('editor').addEventListener('input', () => window.editorInputs++);
+	</script>
+</body>
+</html>

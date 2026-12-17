@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # User post data
 App_Data/
+
+# Browser extension build output
+extension/dist/

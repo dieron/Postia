@@ -19,6 +19,7 @@ Postia is an interactive AI-powered writing assistant for blog posts. Write in M
 - **File-based persistence**: Posts saved as JSON files, no database required
 - **Google OAuth access control**: Restrict access to a configurable allowlist of Google accounts
 - **HTTP API for a browser extension**: A token-protected JSON endpoint runs the same agents on any text, optionally with the text of the page the author is on
+- **Chrome and Firefox extension**: Get feedback on what you're writing anywhere (mail, social posts, comments) in a side panel, and apply suggestions in the page. See [extension/README.md](extension/README.md)
 - **Dark theme UI**: Modern dark interface optimized for writing
 
 ## Architecture
@@ -140,7 +141,7 @@ The response is `{ "items": [ … ] }`, where each item has `id`, `type` (`FactC
 
 Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457) JSON: `400` with per-field `errors` for a bad request, `401` for a missing or invalid token, `413` for a body over 1 MB, and `429` with `Retry-After` when the rate limit is hit. Limits: text up to 50,000 characters, up to 20 instructions of 2,000 characters each, up to 50 dismissed suggestions, `maxItems` 1–20.
 
-A browser extension should call the API from its background script or side panel, which may make cross-origin requests to the hosts it has permission for. Content scripts are bound by the page's CORS rules, and the API sends no CORS headers.
+The [browser extension](extension/README.md) in this repository is the reference client. A browser extension should call the API from its background script or side panel, which may make cross-origin requests to the hosts it has permission for. Content scripts are bound by the page's CORS rules, and the API sends no CORS headers.
 
 ## Docker Deployment
 

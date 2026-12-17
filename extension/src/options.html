@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Postia extension settings</title>
+	<link rel="stylesheet" href="common.css">
+	<link rel="stylesheet" href="options.css">
+</head>
+<body>
+	<main>
+		<header class="title">
+			<img src="icons/icon-48.png" alt="" width="40" height="40">
+			<div>
+				<h1>Postia</h1>
+				<p>Connect the extension to your Postia server.</p>
+			</div>
+		</header>
+
+		<form id="form" class="card" novalidate>
+			<div class="field">
+				<label for="serverUrl">Server address</label>
+				<input id="serverUrl" type="url" placeholder="https://postia.example.com" autocomplete="url" spellcheck="false">
+				<span class="hint">The address you open Postia at in the browser.</span>
+				<span id="insecure" class="hint error" hidden>This address isn't HTTPS, so your token and text travel unencrypted.</span>
+			</div>
+			<div class="field">
+				<label for="token">API token</label>
+				<input id="token" type="password" placeholder="postia_…" autocomplete="off" spellcheck="false">
+				<span class="hint">
+					Create one in Postia under <a id="tokensLink" href="#" target="_blank" rel="noopener">API tokens</a>.
+					Leave it empty if your server has sign-in turned off.
+				</span>
+			</div>
+			<div class="actions">
+				<button id="save" type="submit" class="primary">Save and test</button>
+				<span id="result" role="status"></span>
+			</div>
+		</form>
+
+		<section class="card about">
+			<h2>How to use it</h2>
+			<ol>
+				<li>Click into the text you're writing: an email, a post, a comment. Or select text on a page.</li>
+				<li>Click the Postia button in the toolbar<span id="shortcutHint" hidden>, or press <kbd id="shortcut"></kbd></span>. The Postia panel opens.</li>
+				<li>Pick the writing mode, add instructions if you like, and choose <b>Get feedback</b>.</li>
+			</ol>
+			<h2>What gets sent</h2>
+			<p>
+				Only when you choose <b>Get feedback</b>: the text you're writing, your instructions, suggestions you dismissed,
+				and, if you leave <b>Include text from the page</b> on, the page's address, title and the text around your field.
+				It goes to your Postia server only, which passes it to the language model it's configured with.
+			</p>
+			<p>
+				The extension can only read a page after you click its button (or press the shortcut) on that page,
+				and loses that access when the page navigates away.
+			</p>
+		</section>
+	</main>
+	<script type="module" src="options.js"></script>
+</body>
+</html>
