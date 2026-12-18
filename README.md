@@ -168,6 +168,8 @@ Posts are stored in a named Docker volume (`postia-data`). Data Protection keys 
 
 Build the image locally, push or export it, then import through Container Manager. Use the same environment variables as in `.env.example`. Mount two volumes: one for `/data/posts` and one for `/data/keys`.
 
+Behind a reverse proxy such as Nginx Proxy Manager, turn on WebSocket support (the editor needs it) and raise the read timeout to about 180 seconds for the API. See [Reverse proxy](docs/ARCHITECTURE.md#reverse-proxy--synology) for the full list.
+
 ### Systemd service (bare-metal / VPS)
 
 See `deploy/postia.service` and `deploy/postia.env.example` for a ready-to-use systemd unit. Basic setup:

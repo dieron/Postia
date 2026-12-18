@@ -214,6 +214,21 @@ The app calls `UseForwardedHeaders` with all known-network restrictions cleared,
 
 Antiforgery cookies are configured with `SecurePolicy = SameAsRequest` and `SameSite = Lax` so they work over plain HTTP in LAN environments where HTTPS termination happens at the proxy.
 
+Proxy settings that matter (named as in Nginx Proxy Manager; the nginx directives are the same elsewhere):
+
+- **WebSocket support on.** The editor's Blazor circuit runs over a WebSocket.
+- **A longer read timeout for the API.** `POST /api/v1/feedback` is one HTTP request that waits for every agent, web searches and the judge included. Nginx Proxy Manager cuts requests off after 90 s, which a long text with fact-checking can exceed (the client then sees a 504). In the proxy host's **Advanced** tab:
+
+  ```nginx
+  proxy_read_timeout 180s;
+  proxy_send_timeout 180s;
+  ```
+
+- **No basic-auth access list in front of `/api`.** It uses the same `Authorization` header as API tokens, and the browser extension can't send it. Protect the API with Postia's own sign-in (`Auth:Enabled`), which makes every API call need a token.
+- **Force SSL, and HSTS if the hostname will stay HTTPS-only.** API tokens travel in a header. HSTS is sticky: browsers refuse plain HTTP for that hostname for as long as the header says.
+- **A stable upstream name.** Point the proxy at a fixed container name (for example `--name postia`) rather than a generated one, so redeploys don't break it.
+- No CORS headers and no larger body limit are needed: the extension calls the API with its host permission, and the API caps bodies at 1 MB itself.
+
 ### Systemd (bare-metal)
 
 See `deploy/postia.service` for a hardened systemd unit (no new privileges, private tmp). Configuration is read from an `EnvironmentFile` at `/etc/postia/postia.env`.

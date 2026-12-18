@@ -486,3 +486,6 @@ App_Data/
 
 # Browser extension build output
 extension/dist/
+
+# Signed Firefox add-ons from web-ext sign
+extension/web-ext-artifacts/

@@ -22,13 +22,25 @@ This writes `dist/chrome` and `dist/firefox`.
 
 **Chrome** (and other Chromium browsers with the side panel API): open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick `extension/dist/chrome`. It stays installed across restarts. After a rebuild, choose the reload button on the extension's card.
 
-**Firefox** (140 or later): open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…** and pick `extension/dist/firefox/manifest.json`. Temporary add-ons are removed when Firefox closes. To keep it, sign it as an unlisted add-on with your [addons.mozilla.org](https://addons.mozilla.org/developers/) account (it isn't published, you just get a signed file to install):
+**Firefox** (140 or later): to try it, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…** and pick `extension/dist/firefox/manifest.json`. Temporary add-ons are removed when Firefox closes.
 
-```powershell
-npx web-ext sign --source-dir dist/firefox --channel unlisted --api-key <your JWT issuer> --api-secret <your JWT secret>
-```
+To keep it installed, have Mozilla sign it as an **unlisted** add-on. Regular Firefox only installs signed add-ons. Unlisted means Mozilla checks the file, signs it and keeps a copy, but the add-on gets no page on addons.mozilla.org and doesn't show up in search: the signed file is the only way to install it.
 
-On first install the extension opens its settings. Enter the address you open Postia at, and an API token: in Postia, sign in and choose **API tokens** in the header. If your server has sign-in turned off, leave the token empty. **Save and test** asks the browser for permission to talk to that one address, then checks the connection.
+1. Create API keys with your Mozilla account in the Developer Hub, under [Manage API Keys](https://addons.mozilla.org/developers/addon/api/key/).
+2. From the `extension` folder, after building:
+
+   ```powershell
+   npx web-ext sign --source-dir dist/firefox --channel unlisted --api-key <your JWT issuer> --api-secret <your JWT secret>
+   ```
+
+   The first time, npx asks to install web-ext. Its "deprecated" warnings don't matter. Once the automated review passes (usually within minutes), the signed file is saved to `extension/web-ext-artifacts/` (ignored by git). If web-ext stops waiting before that, download the signed file from the add-on's page in the [Developer Hub](https://addons.mozilla.org/developers/addons). Mozilla also emails that the add-on was "submitted to addons.mozilla.org"; it sends that for unlisted uploads too.
+3. If the temporary add-on is loaded, remove it in `about:debugging` (both have the same ID). Then open `about:addons`, click the gear icon, choose **Install Add-on From File…** and pick the `.xpi`. It survives restarts and installs on any Firefox 140 or later.
+
+Mozilla won't sign the same version twice: for a new version, bump `version` in `package.json`, rebuild and sign again. If you'd rather Mozilla not keep a copy, Firefox Developer Edition and Nightly can install the unsigned `dist/firefox` build once `xpinstall.signatures.required` is `false` in `about:config`.
+
+On first install the extension opens its settings. Enter the address you open Postia at, and an API token: in Postia, sign in and choose **API tokens** in the header. If your server has sign-in turned off, leave the token empty. **Save and test** asks the browser for permission to talk to that one address, then checks the connection. Pin the Postia button from the browser's Extensions (puzzle-piece) menu so it's at hand. In Chrome, check the shortcut at `chrome://extensions/shortcuts`: Chrome leaves Alt+Shift+P unassigned when another extension already uses it.
+
+If Postia runs behind a reverse proxy, see [Reverse proxy](../docs/ARCHITECTURE.md#reverse-proxy--synology) for the settings the API needs.
 
 ## Permissions
 
